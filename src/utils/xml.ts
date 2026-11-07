@@ -1,5 +1,4 @@
 import type { Expediente, Partida } from '../types';
-import { computeProgress } from './progress';
 import { findCountryByName } from '../data/countries';
 import { findPuerto } from '../data/puertos';
 import { PAIS_RD, REMARK_ESTANDAR, tipoDespachoCodigo, unidadSiga } from '../data/catalogos';
@@ -34,59 +33,7 @@ function el(name: string, attrs: Attrs = {}, children: string[] | string = [], d
 const num = (n: number) => (Number.isFinite(n) ? n.toFixed(2) : '0.00');
 
 /* ------------------------------------------------------------------ */
-/* 1. Full application XML: every field, lossless, re-importable.       */
-/* ------------------------------------------------------------------ */
-
-export function buildFullXml(expedientes: Expediente[], now = new Date()): string {
-  const body = expedientes.map((e) => {
-    const d = e.declaracion;
-    return el('expediente', {
-      id: e.id, reference: e.reference, tipo: e.tipoExpediente, status: e.status,
-      digitador: e.digitador, gestor: e.gestor, createdAt: e.createdAt, updatedAt: e.updatedAt,
-    }, [
-      el('declaracion', {
-        idSecuencia: d.idSecuencia, noDeclaracion: d.noDeclaracion, tipoDespacho: d.tipoDespacho, eta: d.eta,
-        administracionCodigo: d.administracionCodigo, administracionNombre: d.administracionNombre,
-        docEmbarque: d.docEmbarque, depositoDestino: d.depositoDestino, puertoEntrada: d.puertoEntrada,
-        paisProcedenciaCodigo: d.paisProcedenciaCodigo, paisProcedenciaNombre: d.paisProcedenciaNombre,
-        facturaComercialNo: d.facturaComercialNo,
-      }, [], 2),
-      el('partes', {}, [
-        el('importador', e.importador, [], 3),
-        el('agenteAduanal', e.agenteAduanal, [], 3),
-        el('consignatario', e.consignatario, [], 3),
-        el('compradorExportacion', e.compradorExportacion, [], 3),
-        el('suplidores', {}, e.suplidores.map((s) => el('suplidor', s, [], 4)), 3),
-      ], 2),
-      el('documentos', {}, e.documentos.map((doc) => el('documento', {
-        numeroFactura: doc.numeroFactura, fechaFactura: doc.fechaFactura, codigoSuplidor: doc.codigoSuplidor, valorFactura: num(doc.valorFactura),
-      }, [], 3)), 2),
-      el('contenedores', { tipoCarga: e.tipoCarga }, e.contenedores.map((c) => el('contenedor', {
-        tipo: c.tipo, numero: c.numero, sello1: c.sello1, sello2: c.sello2,
-      }, [], 3)), 2),
-      el('valores', {
-        tasaCambio: num(e.valores.tasaCambio), valorFobTotal: num(e.valores.valorFobTotal), seguro: num(e.valores.seguro),
-        flete: num(e.valores.flete), otros: num(e.valores.otros), valorCifTotal: num(e.valores.valorCifTotal),
-      }, [], 2),
-      el('regimenAduanero', e.regimenAduanero, [], 2),
-      el('pesoMercancia', {
-        codigoMercancia: e.pesoMercancia.codigoMercancia, pesoBrutoKg: num(e.pesoMercancia.pesoBrutoKg), pesoNetoKg: num(e.pesoMercancia.pesoNetoKg),
-      }, [], 2),
-      el('partidas', {}, e.partidas.map((p, i) => el('partida', {
-        numero: i + 1, codigo: p.codigoPartida, descripcion: p.descripcion, organico: p.organico, cantidad: p.cantidad,
-        unidad: p.unidad, paisOrigen: p.paisOrigen, valorFob: num(p.valorFob), unitario: p.unitario, facturaDva: p.facturaDva,
-      }, [], 3)), 2),
-      el('checklist', { progress: `${computeProgress(e.checklist)}%` }, e.checklist.map((c) => el('item', {
-        label: c.label, completed: c.completed, completedAt: c.completedAt ?? undefined,
-      }, [], 3)), 2),
-      el('observaciones', {}, e.observaciones.map((o) => el('observacion', { fecha: o.fecha, usuario: o.usuario }, o.texto, 3)), 2),
-    ], 1);
-  });
-  return `<?xml version="1.0" encoding="UTF-8"?>\n${el('expedientes', { generado: now.toISOString(), cantidad: expedientes.length }, body, 0)}`;
-}
-
-/* ------------------------------------------------------------------ */
-/* 2. DGA SIGA DUA XML.                                                 */
+/* DGA SIGA DUA XML.                                                 */
 /*                                                                      */
 /* Follows the official XSDs published by the DGA ("Archivos XSD        */
 /* necesarios para trabajar en SIGA", aduanas.gob.do/de-interes/        */
@@ -116,6 +63,12 @@ export const SIGA_NS_EXPORT = 'http://aduanas.gob.do/XSD/ExportClearance/ExportD
  *  - each product repeats its description in a Remark the published XSD does not list.
  */
 const SIN_FECHA = '1900-01-01T12:00:00';
+
+/**
+ * FormNo is what SIGA's field spec calls "ImDeclarationNo, número de la declaración". It used to
+ * come from the ID secuencia, now obsolete; files that still carry one keep it as a fallback.
+ */
+const numeroFormulario = (d: Expediente['declaracion']) => d.noDeclaracion.trim() || d.idSecuencia || '';
 
 /** xs:dateTime at midnight for a YYYY-MM-DD; empty means unknown. */
 const fechaSiga = (ymd: string) => (/^\d{4}-\d{2}-\d{2}/.test(ymd) ? `${ymd.slice(0, 10)}T00:00:00` : SIN_FECHA);
@@ -201,7 +154,7 @@ function impDeclaration(e: Expediente, now: Date): string {
     el('DeclarationDate', {}, hoySiga(now), D),
     el('ClearanceType', {}, tipoDespachoCodigo(d.tipoDespacho), D),
     el('AreaCode', {}, d.administracionCodigo, D),
-    el('FormNo', {}, d.idSecuencia, D),
+    el('FormNo', {}, numeroFormulario(d), D),
     el('BLNo', {}, d.docEmbarque, D),
     el('ManifestNo', {}, ia.manifiestoNo, D),
     el('ConsigneeCode', {}, sigaPartyCode(e.consignatario), D),
@@ -235,7 +188,7 @@ function impDeclaration(e: Expediente, now: Date): string {
     el('TotalCIF', {}, money(e.valores.valorCifTotal), D),
     el('TotalWeight', {}, num(e.pesoMercancia.pesoBrutoKg), D),
     el('NetWeight', {}, num(e.pesoMercancia.pesoNetoKg), D),
-    el('Remark', {}, REMARK_ESTANDAR, D),
+    el('Remark', {}, d.observacionSiga ?? REMARK_ESTANDAR, D),
     ...suppliers,
     ...products,
     ...containers,
@@ -254,7 +207,7 @@ function expDeclaration(e: Expediente, now: Date): string {
     el('DeclarationDate', {}, hoySiga(now), D),
     el('ClearanceType', {}, tipoDespachoCodigo(d.tipoDespacho), D),
     el('AreaCode', {}, d.administracionCodigo, D),
-    el('FormNo', {}, d.idSecuencia, D),
+    el('FormNo', {}, numeroFormulario(d), D),
     el('BLNo', {}, d.docEmbarque, D),
     el('BondedArea', {}, d.depositoDestino, D),
     el('TransportCompany', {}, ia.transportistaCodigo, D),
@@ -282,7 +235,7 @@ function expDeclaration(e: Expediente, now: Date): string {
     el('TotalCIF', {}, money(e.valores.valorCifTotal), D),
     el('TotalWeight', {}, num(e.pesoMercancia.pesoBrutoKg), D),
     el('NetWeight', {}, num(e.pesoMercancia.pesoNetoKg), D),
-    el('Remark', {}, REMARK_ESTANDAR, D),
+    el('Remark', {}, d.observacionSiga ?? REMARK_ESTANDAR, D),
     ...products,
     ...containers,
   ], 1);

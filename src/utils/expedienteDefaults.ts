@@ -1,10 +1,13 @@
 import { ExpedienteStatus } from '../types';
 import type { Expediente, ExpedienteFormData, TipoExpediente } from '../types';
-import { AGENTE_ADUANAL_DEFAULT, TASA_CAMBIO_DEFAULT } from '../data/catalogos';
+import { AGENTE_ADUANAL_DEFAULT, REMARK_ESTANDAR, TASA_CAMBIO_DEFAULT } from '../data/catalogos';
 import { emptyInformacionAdicional } from '../store/expedientesStore';
 
-/** A blank form for a new expediente of the given type. */
-export const emptyFormData = (tipoExpediente: TipoExpediente): ExpedienteFormData => ({
+/**
+ * A blank form for a new expediente of the given type. The exchange rate comes from Settings
+ * (the caller passes it); each expediente can then change its own.
+ */
+export const emptyFormData = (tipoExpediente: TipoExpediente, tasaCambio = TASA_CAMBIO_DEFAULT): ExpedienteFormData => ({
   reference: '',
   tipoExpediente,
   status: ExpedienteStatus.Registrado,
@@ -12,6 +15,7 @@ export const emptyFormData = (tipoExpediente: TipoExpediente): ExpedienteFormDat
     idSecuencia: '', eta: '', tipoDespacho: '', administracionCodigo: '', administracionNombre: '',
     noDeclaracion: '', docEmbarque: '', depositoDestino: '', puertoEntrada: '',
     paisProcedenciaCodigo: '', paisProcedenciaNombre: '', facturaComercialNo: '',
+    observacionSiga: REMARK_ESTANDAR,
   },
   importador: { codigo: '', nombre: '' },
   agenteAduanal: { ...AGENTE_ADUANAL_DEFAULT },
@@ -21,7 +25,7 @@ export const emptyFormData = (tipoExpediente: TipoExpediente): ExpedienteFormDat
   documentos: [],
   contenedores: [],
   tipoCarga: 'contenedores',
-  valores: { tasaCambio: TASA_CAMBIO_DEFAULT, valorFobTotal: 0, seguro: 0, flete: 0, otros: 0, valorCifTotal: 0 },
+  valores: { tasaCambio, valorFobTotal: 0, seguro: 0, flete: 0, otros: 0, valorCifTotal: 0 },
   regimenAduanero: { codigo: '1', nombre: 'DESPACHO A CONSUMO', acuerdo: '' },
   pesoMercancia: { codigoMercancia: '', pesoBrutoKg: 0, pesoNetoKg: 0 },
   partidas: [],

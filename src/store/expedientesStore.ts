@@ -2,9 +2,10 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { ExpedienteStatus } from '../types';
 import type { Expediente, InformacionAdicional, Observacion, Partida } from '../types';
-import { ADMINISTRACIONES, AGENTE_ADUANAL_DEFAULT, DEFAULT_CHECKLIST_LABELS, DIGITADORES, GESTORES, PAIS_RD, TIPO_DESPACHO_LEGACY } from '../data/catalogos';
+import { ADMINISTRACIONES, AGENTE_ADUANAL_DEFAULT, DEFAULT_CHECKLIST_LABELS, REMARK_ESTANDAR, DIGITADORES, GESTORES, PAIS_RD, TIPO_DESPACHO_LEGACY } from '../data/catalogos';
 import { parseLegacyNotes, makeObservacion } from '../utils/observaciones';
 import { migratePartida } from '../utils/partida';
+import { conValoresCalculados } from '../utils/valores';
 
 function makeChecklist(completedCount: number) {
   return DEFAULT_CHECKLIST_LABELS.map((label, i) => ({
@@ -31,7 +32,7 @@ export const emptyInformacionAdicional = (): InformacionAdicional => ({
 /** Seed transport data so the hoja de registro and the DUA have something to show. */
 const infoAd = (p: Partial<InformacionAdicional>): InformacionAdicional => ({ ...emptyInformacionAdicional(), ...p });
 
-const SEED_DATA: Expediente[] = [
+const SEED_RAW: Expediente[] = [
   {
     id: '1', reference: 'FALTA BL FAC 4600527', tipoExpediente: 'importacion', status: ExpedienteStatus.Presentado, checklist: makeChecklist(5),
     declaracion: {
@@ -40,7 +41,7 @@ const SEED_DATA: Expediente[] = [
       noDeclaracion: 'FALTA BL FAC 4600527', docEmbarque: 'FALTA BL',
       depositoDestino: '', puertoEntrada: '',
       paisProcedenciaCodigo: '724', paisProcedenciaNombre: 'ESPAÑA',
-      facturaComercialNo: '4600527',
+      facturaComercialNo: '4600527', observacionSiga: REMARK_ESTANDAR,
     },
     importador: { codigo: '101-00001-1', nombre: 'BRAVO S A', tipoDocumento: 'RNC', paisDocumento: PAIS_RD },
     agenteAduanal: { ...AGENTE_ADUANAL_DEFAULT },
@@ -76,7 +77,7 @@ const SEED_DATA: Expediente[] = [
       noDeclaracion: 'DEC-2026-002', docEmbarque: 'HLCU-2026-45678',
       depositoDestino: '', puertoEntrada: 'Puerto Plata',
       paisProcedenciaCodigo: '356', paisProcedenciaNombre: 'INDIA',
-      facturaComercialNo: '5002',
+      facturaComercialNo: '5002', observacionSiga: REMARK_ESTANDAR,
     },
     importador: { codigo: '130-00002-2', nombre: 'TEXTILES MODERNOS SRL', tipoDocumento: 'RNC', paisDocumento: PAIS_RD },
     agenteAduanal: { ...AGENTE_ADUANAL_DEFAULT },
@@ -104,7 +105,7 @@ const SEED_DATA: Expediente[] = [
       noDeclaracion: 'DEC-2026-003', docEmbarque: 'COSCO-2026-11223',
       depositoDestino: 'Almacén Central', puertoEntrada: 'Santo Domingo',
       paisProcedenciaCodigo: '156', paisProcedenciaNombre: 'CHINA',
-      facturaComercialNo: '4980',
+      facturaComercialNo: '4980', observacionSiga: REMARK_ESTANDAR,
     },
     importador: { codigo: '130-00003-3', nombre: 'ELECTRONICA GLOBAL RD', tipoDocumento: 'RNC', paisDocumento: PAIS_RD },
     agenteAduanal: { ...AGENTE_ADUANAL_DEFAULT },
@@ -134,7 +135,7 @@ const SEED_DATA: Expediente[] = [
       noDeclaracion: 'DEC-2026-004', docEmbarque: 'EVG-2026-33445',
       depositoDestino: '', puertoEntrada: 'Haina',
       paisProcedenciaCodigo: '764', paisProcedenciaNombre: 'TAILANDIA',
-      facturaComercialNo: '5010',
+      facturaComercialNo: '5010', observacionSiga: REMARK_ESTANDAR,
     },
     importador: { codigo: '130-00004-4', nombre: 'ALIMENTOS DEL CARIBE SRL', tipoDocumento: 'RNC', paisDocumento: PAIS_RD },
     agenteAduanal: { ...AGENTE_ADUANAL_DEFAULT },
@@ -163,7 +164,7 @@ const SEED_DATA: Expediente[] = [
       noDeclaracion: 'DEC-2026-005', docEmbarque: 'MSC-2026-99887',
       depositoDestino: 'Zona Franca', puertoEntrada: 'Caucedo',
       paisProcedenciaCodigo: '276', paisProcedenciaNombre: 'ALEMANIA',
-      facturaComercialNo: '5015',
+      facturaComercialNo: '5015', observacionSiga: REMARK_ESTANDAR,
     },
     importador: { codigo: '130-00005-5', nombre: 'AUTOPARTES EXPRESS SRL', tipoDocumento: 'RNC', paisDocumento: PAIS_RD },
     agenteAduanal: { ...AGENTE_ADUANAL_DEFAULT },
@@ -193,7 +194,7 @@ const SEED_DATA: Expediente[] = [
       noDeclaracion: 'DEC-2026-006', docEmbarque: 'OOCL-2026-55667',
       depositoDestino: '', puertoEntrada: 'Puerto Plata',
       paisProcedenciaCodigo: '756', paisProcedenciaNombre: 'SUIZA',
-      facturaComercialNo: '5020',
+      facturaComercialNo: '5020', observacionSiga: REMARK_ESTANDAR,
     },
     importador: { codigo: '130-00006-6', nombre: 'FARMACEUTICA CENTRAL SRL', tipoDocumento: 'RNC', paisDocumento: PAIS_RD },
     agenteAduanal: { ...AGENTE_ADUANAL_DEFAULT },
@@ -215,6 +216,9 @@ const SEED_DATA: Expediente[] = [
     assignedUserId: '2', createdAt: '2026-04-08T15:00:00Z', updatedAt: '2026-04-08T15:00:00Z',
   },
 ];
+
+/** FOB and CIF of the seeds follow their renglones, like every stored expediente. */
+const SEED_DATA: Expediente[] = SEED_RAW.map(conValoresCalculados);
 
 export { computeProgress } from '../utils/progress';
 
@@ -253,6 +257,8 @@ const ADMIN_BY_NAME = new Map(ADMINISTRACIONES.map((a) => [normName(a.nombre), a
  * v8:       the expediente gained `preliquidacion` (null until preliquidated).
  * v9:       renglón units became SIGA unit codes ("KILOGRAMOS" -> "3", in migratePartida), and
  *           the brokerage's agente aduanal got its RNC in place of the internal code '1'.
+ * v10:      FOB and CIF became derived (sum of renglones; FOB + seguro + flete + otros), and the
+ *           declaration gained `observacionSiga`, defaulting to the standard sentence the DUA used.
  */
 const IMPORTADOR_CODIGO_LEGACY: Record<string, string> = {
   '8115': '101-00001-1',
@@ -300,6 +306,9 @@ export function migrateExpediente(raw: Record<string, unknown>): Expediente {
 
   upgraded.informacionAdicional = { ...emptyInformacionAdicional(), ...(upgraded.informacionAdicional ?? {}) };
   upgraded.preliquidacion = upgraded.preliquidacion ?? null;
+  if (upgraded.declaracion && upgraded.declaracion.observacionSiga === undefined) {
+    upgraded.declaracion = { ...upgraded.declaracion, observacionSiga: REMARK_ESTANDAR };
+  }
   const agente = upgraded.agenteAduanal;
   if (agente && agente.codigo === '1' && /ARMESSAG/i.test(agente.nombre)) upgraded.agenteAduanal = { ...AGENTE_ADUANAL_DEFAULT };
   upgraded.observaciones = upgraded.observaciones.map((o) => ({ ...o, publica: o.publica ?? false }));
@@ -326,7 +335,7 @@ export function migrateExpediente(raw: Record<string, unknown>): Expediente {
   const consignatario = toRnc(upgraded.consignatario);
   if (consignatario) upgraded.consignatario = consignatario;
 
-  return upgraded;
+  return Array.isArray(upgraded.partidas) && upgraded.valores ? conValoresCalculados(upgraded) : upgraded;
 }
 
 export const useExpedientesStore = create<ExpedientesState>()(
@@ -340,7 +349,7 @@ export const useExpedientesStore = create<ExpedientesState>()(
 
       create: (data) => {
         const now = new Date().toISOString();
-        const newExp: Expediente = { ...data, id: crypto.randomUUID(), createdAt: now, updatedAt: now };
+        const newExp: Expediente = conValoresCalculados({ ...data, id: crypto.randomUUID(), createdAt: now, updatedAt: now });
         set((s) => ({ expedientes: [...s.expedientes, newExp] }));
         return newExp;
       },
@@ -348,7 +357,7 @@ export const useExpedientesStore = create<ExpedientesState>()(
       update: (id, data) => {
         set((s) => ({
           expedientes: s.expedientes.map((e) =>
-            e.id === id ? { ...e, ...data, updatedAt: new Date().toISOString() } : e,
+            e.id === id ? conValoresCalculados({ ...e, ...data, updatedAt: new Date().toISOString() }) : e,
           ),
         }));
       },
@@ -377,7 +386,7 @@ export const useExpedientesStore = create<ExpedientesState>()(
 
       bulkAdd: (items) => {
         const now = new Date().toISOString();
-        const newExps = items.map((data) => ({ ...data, id: crypto.randomUUID(), createdAt: now, updatedAt: now }));
+        const newExps = items.map((data) => conValoresCalculados({ ...data, id: crypto.randomUUID(), createdAt: now, updatedAt: now }));
         set((s) => ({ expedientes: [...s.expedientes, ...newExps] }));
       },
 
@@ -426,7 +435,7 @@ export const useExpedientesStore = create<ExpedientesState>()(
     }),
     {
       name: 'aduana-expedientes',
-      version: 9,
+      version: 10,
       partialize: (s) => ({ expedientes: s.expedientes }),
       migrate: (persisted) => {
         const state = persisted as { expedientes?: Record<string, unknown>[] };

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { buildFullXml, buildSigaImportXml, buildSigaExportXml, buildSigaXmlFiles, escapeXml, SIGA_NS_IMPORT, SIGA_NS_EXPORT } from './xml';
+import { buildSigaImportXml, buildSigaExportXml, buildSigaXmlFiles, escapeXml, SIGA_NS_IMPORT, SIGA_NS_EXPORT } from './xml';
 import { ExpedienteStatus } from '../types';
 import type { Expediente } from '../types';
 import { emptyPartida, withDerived } from './partida';
@@ -17,7 +17,7 @@ const sample: Expediente = {
   ],
   declaracion: {
     idSecuencia: '1', eta: '2026-02-25', tipoDespacho: 'GENERAL', administracionCodigo: '10030', administracionNombre: 'ADMINISTRACION HAINA ORIENTAL',
-    noDeclaracion: 'DEC-1', docEmbarque: 'BL-1', depositoDestino: '', puertoEntrada: 'Rio Haina', paisProcedenciaCodigo: '724', paisProcedenciaNombre: 'ESPAÑA', facturaComercialNo: 'F-1',
+    noDeclaracion: 'DEC-1', docEmbarque: 'BL-1', depositoDestino: '', puertoEntrada: 'Rio Haina', paisProcedenciaCodigo: '724', paisProcedenciaNombre: 'ESPAÑA', facturaComercialNo: 'F-1', observacionSiga: 'DECLARAMOS EN BASE A LA INFORMACIÓN PROPORCIONADA POR EL CLIENTE',
   },
   importador: { codigo: '101-00001-1', nombre: 'BRAVO S A', tipoDocumento: 'RNC', paisDocumento: '214' },
   agenteAduanal: { ...AGENTE_ADUANAL_DEFAULT },
@@ -56,30 +56,6 @@ const exportSample: Expediente = {
 describe('escapeXml', () => {
   it('escapes the five XML specials', () => {
     expect(escapeXml(`<a href="x">&'</a>`)).toBe('&lt;a href=&quot;x&quot;&gt;&amp;&apos;&lt;/a&gt;');
-  });
-});
-
-describe('buildFullXml', () => {
-  const xml = buildFullXml([sample], NOW);
-
-  it('starts with an XML declaration and one expediente per record', () => {
-    expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
-    expect(xml.match(/<expediente /g)).toHaveLength(1);
-    expect(xml).toContain('cantidad="1"');
-    expect(xml).toContain('generado="2026-09-03T12:00:00.000Z"');
-  });
-
-  it('escapes attribute values', () => {
-    expect(xml).toContain('reference="DEC-1 &lt;test&gt; &amp; &quot;q&quot;"');
-  });
-
-  it('includes every section', () => {
-    for (const tag of ['declaracion', 'importador', 'agenteAduanal', 'consignatario', 'compradorExportacion', 'suplidor ', 'documento ', 'contenedor ', 'valores', 'regimenAduanero', 'pesoMercancia', 'partida ', 'checklist', 'observacion ']) {
-      expect(xml, tag).toContain(`<${tag}`);
-    }
-    expect(xml).toContain('progress="50%"');
-    expect(xml).toContain('digitador="Ana"');
-    expect(xml).toContain('<observacion fecha="2026-01-02T00:00:00Z" usuario="Ana">nota &amp; más</observacion>');
   });
 });
 
@@ -130,6 +106,19 @@ describe('buildSigaImportXml (ImportDUA.xsd)', () => {
 
   it('uses the brokerage standard remark', () => {
     expect(xml).toContain('<Remark>DECLARAMOS EN BASE A LA INFORMACIÓN PROPORCIONADA POR EL CLIENTE</Remark>');
+  });
+
+  it('sends the expediente\'s own Observación SIGA as the Remark, and nothing when it is cleared', () => {
+    const propia = buildSigaImportXml([{ ...sample, declaracion: { ...sample.declaracion, observacionSiga: 'MERCANCÍA EN TRÁNSITO' } }], NOW);
+    expect(propia).toContain('<Remark>MERCANCÍA EN TRÁNSITO</Remark>');
+    const vacia = buildSigaImportXml([{ ...sample, declaracion: { ...sample.declaracion, observacionSiga: '' } }], NOW);
+    expect(vacia).toMatch(/<NetWeight>[^<]*<\/NetWeight>\s*<Remark( \/>|><\/Remark>)/);
+  });
+
+  it('FormNo is the declaration number; the obsolete ID secuencia is only a fallback', () => {
+    expect(xml).toContain('<FormNo>DEC-1</FormNo>');
+    const legado = buildSigaImportXml([{ ...sample, declaracion: { ...sample.declaracion, noDeclaracion: '', idSecuencia: '4721' } }], NOW);
+    expect(legado).toContain('<FormNo>4721</FormNo>');
   });
 
   it('fills the transport block from informacion adicional', () => {
@@ -304,7 +293,7 @@ describe('SIGA accepted DUA (WH26070084A)', () => {
   const expediente: Expediente = {
     ...sample,
     declaracion: {
-      ...sample.declaracion, idSecuencia: '5866', tipoDespacho: 'GENERAL', administracionCodigo: '10150',
+      ...sample.declaracion, idSecuencia: '', noDeclaracion: '5866', tipoDespacho: 'GENERAL', administracionCodigo: '10150',
       docEmbarque: 'WH26070084A', puertoEntrada: '', paisProcedenciaCodigo: '156', facturaComercialNo: '', eta: '', depositoDestino: '',
     },
     importador: { codigo: '131256767', nombre: 'MARCHA EIRL', tipoDocumento: 'RNC', paisDocumento: '214' },

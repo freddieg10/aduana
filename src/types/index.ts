@@ -19,6 +19,7 @@ export interface Observacion {
 // --- Declaración (Declaration header) ---
 
 export interface Declaracion {
+  /** Obsolete and no longer shown; kept only as the FormNo fallback for files that carried one. */
   idSecuencia: string;
   eta: string;
   tipoDespacho: string;
@@ -31,6 +32,11 @@ export interface Declaracion {
   paisProcedenciaCodigo: string;
   paisProcedenciaNombre: string;
   facturaComercialNo: string;
+  /**
+   * "Observación SIGA": the text the DUA carries in its Remark. Defaults to the brokerage's
+   * standard sentence; it is not the internal observaciones timeline.
+   */
+  observacionSiga: string;
 }
 
 // --- Parties involved ---

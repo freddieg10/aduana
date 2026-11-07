@@ -1,6 +1,7 @@
 import { ExpedienteStatus } from '../types';
 import type { Expediente } from '../types';
 import { ADVANCED_STATUSES } from './eta';
+import { aFecha, diasEntre } from './date';
 
 /**
  * Art. 52 recargo — the surcharge a declaration carries when it is filed too long after the
@@ -19,7 +20,6 @@ export interface EvaluacionArt52 {
   evaluable: boolean;
 }
 
-const DIA_MS = 24 * 60 * 60 * 1000;
 
 /** Actual arrival if it was recorded, otherwise the ETA. */
 export const fechaLlegada = (e: Pick<Expediente, 'declaracion' | 'informacionAdicional'>): string =>
@@ -31,10 +31,10 @@ export function evaluarArt52(
   now = Date.now(),
 ): EvaluacionArt52 {
   const llegada = fechaLlegada(e);
-  const ms = llegada ? new Date(llegada).getTime() : NaN;
-  if (!llegada || isNaN(ms)) return { aplica: false, diasTranscurridos: null, evaluable: false };
+  const fecha = aFecha(llegada);
+  if (!fecha) return { aplica: false, diasTranscurridos: null, evaluable: false };
 
-  const dias = Math.floor((now - ms) / DIA_MS);
+  const dias = diasEntre(fecha, new Date(now));
   if (ADVANCED_STATUSES.has(e.status)) return { aplica: false, diasTranscurridos: dias, evaluable: false };
 
   return { aplica: dias > diasArt52, diasTranscurridos: dias, evaluable: true };
@@ -48,7 +48,7 @@ export function llegadosNoPresentados(
   return expedientes.filter((e) => {
     if (ADVANCED_STATUSES.has(e.status)) return false;
     const llegada = fechaLlegada(e);
-    const ms = llegada ? new Date(llegada).getTime() : NaN;
+    const ms = aFecha(llegada)?.getTime() ?? NaN;
     return !isNaN(ms) && ms <= now;
   });
 }
@@ -58,7 +58,7 @@ export function porLlegar(expedientes: Expediente[], now = Date.now()): Expedien
   return expedientes.filter((e) => {
     if (e.status === ExpedienteStatus.Completo) return false;
     const llegada = fechaLlegada(e);
-    const ms = llegada ? new Date(llegada).getTime() : NaN;
+    const ms = aFecha(llegada)?.getTime() ?? NaN;
     return !isNaN(ms) && ms > now;
   });
 }

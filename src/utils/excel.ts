@@ -4,11 +4,11 @@ import type { Partida, TipoDocumento, TipoExpediente } from '../types';
 import { emptyInformacionAdicional, type NewExpediente } from '../store/expedientesStore';
 import {
   ADMINISTRACIONES, AGENTE_ADUANAL_DEFAULT, ESTADOS_PRODUCTO, PAIS_RD, TASA_CAMBIO_DEFAULT, TIPOS_DOCUMENTO, makeDefaultChecklist,
-  findAdministracion, findRegimen, unidadSiga,
+  findAdministracion, findRegimen, unidadSiga, REMARK_ESTANDAR,
 } from '../data/catalogos';
 import { TIPO_DOCUMENTO_DEFAULT } from './documento';
 import { emptyPartida, withDerived } from './partida';
-import { findCountryByCode, findCountryByName } from '../data/countries';
+import { findCountryByName } from '../data/countries';
 import { parseLegacyNotes } from './observaciones';
 
 /* ------------------------------------------------------------------ */
@@ -31,7 +31,7 @@ export function normalizeHeader(h: unknown): string {
  */
 export type FieldKey =
   | 'reference' | 'tipoExpediente' | 'status' | 'digitador' | 'gestor' | 'notes'
-  | 'idSecuencia' | 'eta' | 'tipoDespacho' | 'administracionCodigo' | 'administracionNombre'
+  | 'observacionSiga' | 'eta' | 'tipoDespacho' | 'administracionCodigo' | 'administracionNombre'
   | 'noDeclaracion' | 'docEmbarque' | 'depositoDestino' | 'puertoEntrada'
   | 'paisProcedenciaCodigo' | 'paisProcedenciaNombre' | 'facturaComercialNo'
   | 'importadorCodigo' | 'importadorNombre' | 'importadorTipoDoc' | 'agenteCodigo' | 'agenteNombre'
@@ -58,7 +58,7 @@ const FIELD_ALIASES: Record<FieldKey, string[]> = {
   gestor: ['gestor'],
   notes: ['notes', 'notas', 'observaciones', 'observacion', 'comentarios'],
 
-  idSecuencia: ['idsecuencia', 'secuencia', 'id'],
+  observacionSiga: ['observacionsiga', 'observaciondga', 'remarksiga', 'remark'],
   eta: ['eta', 'fechallegada', 'fechadellegada', 'llegada', 'arribo'],
   tipoDespacho: ['tipodespacho', 'tipodedespacho', 'despacho'],
   administracionCodigo: ['administracioncodigo', 'codigoadministracion', 'codadministracion', 'codadmin', 'administracioncod'],
@@ -213,8 +213,27 @@ function coerce(key: FieldKey, v: unknown): string | number | boolean {
  * Reads every sheet of a workbook and every column of every row. Recognised columns
  * land in `fields`; anything else is preserved in `extra` so nothing is silently dropped.
  */
+/**
+ * A CSV saved as UTF-8 without a byte-order mark is read by SheetJS as Windows-1252, so
+ * "ESPAÑA" arrived as "ESPAÃ…A" and matched no country. Text files that are valid UTF-8 are
+ * decoded as such first; xlsx/xls (zip and OLE containers) and real Latin-1 files are untouched.
+ */
+function leerLibro(data: ArrayBuffer | Uint8Array): XLSX.WorkBook {
+  const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+  const binario = (bytes[0] === 0x50 && bytes[1] === 0x4b) || (bytes[0] === 0xd0 && bytes[1] === 0xcf);
+  if (!binario) {
+    try {
+      const texto = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      return XLSX.read(texto.replace(/^\uFEFF/, ''), { type: 'string', cellDates: true });
+    } catch {
+      // not UTF-8: let SheetJS apply its own code page
+    }
+  }
+  return XLSX.read(bytes, { type: 'array', cellDates: true });
+}
+
 export function parseWorkbook(data: ArrayBuffer | Uint8Array, opts: { sheets?: string[] } = {}): ParsedWorkbook {
-  const wb = XLSX.read(data, { type: 'array', cellDates: true });
+  const wb = leerLibro(data);
   const sheetNames = opts.sheets ?? wb.SheetNames;
   const rows: ParsedRow[] = [];
   const headers: string[] = [];
@@ -254,6 +273,9 @@ export function parseWorkbook(data: ArrayBuffer | Uint8Array, opts: { sheets?: s
 /* ------------------------------------------------------------------ */
 
 const str = (v: unknown) => (v === undefined || v === null ? '' : String(v));
+
+/** The catalog's name for a country however the sheet spelled it; unknown values stay as they are. */
+const paisCanonico = (v: string) => findCountryByName(v)?.nombre ?? v.trim();
 const num = (v: unknown) => (typeof v === 'number' ? v : Number(v) || 0);
 
 /** A number from a cell that may carry %, a currency sign or thousands commas ("1,250.50", "40%"). */
@@ -298,7 +320,7 @@ export function rowToPartida(row: ParsedRow): Partida {
     organico: siNo(f.organico),
     cantidad: numero(f.cantidad),
     unidad: unidadSiga(str(f.unidad)) || base.unidad,
-    paisOrigen: str(f.paisOrigen),
+    paisOrigen: paisCanonico(str(f.paisOrigen)),
     valorFob: numero(f.valorFob),
     facturaDva: str(f.facturaDva),
     marca: str(f.marca),
@@ -340,7 +362,7 @@ function normalizeTipo(v: unknown): TipoExpediente {
  * values (declaración, partes, valores…) are taken from the first row of each group;
  * suplidores, documentos and contenedores are collected across all rows of the group.
  */
-export function rowsToExpedientes(rows: ParsedRow[]): NewExpediente[] {
+export function rowsToExpedientes(rows: ParsedRow[], { tasaCambio = TASA_CAMBIO_DEFAULT }: { tasaCambio?: number } = {}): NewExpediente[] {
   const grouped = new Map<string, ParsedRow[]>();
   rows.forEach((r) => {
     const key = str(r.fields.reference) || str(r.fields.noDeclaracion) || `${r.sheet}#${r.rowNumber}`;
@@ -351,12 +373,13 @@ export function rowsToExpedientes(rows: ParsedRow[]): NewExpediente[] {
   return Array.from(grouped.entries()).map(([ref, group]) => {
     const f = group[0].fields;
 
-    // Country: accept a code, a name, or both; fill the other half from the catalog.
-    const rawPais = str(f.paisProcedenciaCodigo);
-    let paisCodigo = /^\d+$/.test(rawPais) ? rawPais.padStart(3, '0') : rawPais;
-    let paisNombre = str(f.paisProcedenciaNombre).toUpperCase();
-    if (paisCodigo && !paisNombre) paisNombre = findCountryByCode(paisCodigo)?.nombre ?? '';
-    if (paisNombre && !paisCodigo) paisCodigo = findCountryByName(paisNombre)?.codigo ?? '';
+    // Country: accept a code, a name, or both. The catalog entry wins, so "España", "ESPANA"
+    // or "Spain" all become ESPAÑA / 724; an unknown value is kept as typed rather than dropped.
+    const rawPais = str(f.paisProcedenciaCodigo).trim();
+    const rawNombre = str(f.paisProcedenciaNombre).trim();
+    const pais = findCountryByName(rawPais) ?? findCountryByName(rawNombre);
+    const paisCodigo = pais?.codigo ?? (/^\d+$/.test(rawPais) ? rawPais.padStart(3, '0') : rawPais);
+    const paisNombre = pais?.nombre ?? rawNombre.toUpperCase();
 
     // Administración: same idea.
     let adminCodigo = str(f.administracionCodigo);
@@ -379,7 +402,7 @@ export function rowsToExpedientes(rows: ParsedRow[]): NewExpediente[] {
     const suplidores = dedupe(
       group
         .filter((r) => r.fields.suplidorCodigo || r.fields.suplidorNombre)
-        .map((r) => ({ codigo: str(r.fields.suplidorCodigo), nombre: str(r.fields.suplidorNombre), nacionalidad: str(r.fields.suplidorNacionalidad) })),
+        .map((r) => ({ codigo: str(r.fields.suplidorCodigo), nombre: str(r.fields.suplidorNombre), nacionalidad: paisCanonico(str(r.fields.suplidorNacionalidad)) })),
       (s) => `${s.codigo}|${s.nombre}`,
     );
 
@@ -413,7 +436,8 @@ export function rowsToExpedientes(rows: ParsedRow[]): NewExpediente[] {
       status: normalizeStatus(f.status),
       checklist: makeDefaultChecklist(),
       declaracion: {
-        idSecuencia: str(f.idSecuencia),
+        idSecuencia: '',
+        observacionSiga: str(f.observacionSiga) || REMARK_ESTANDAR,
         eta: str(f.eta),
         tipoDespacho: str(f.tipoDespacho).toUpperCase(),
         administracionCodigo: adminCodigo,
@@ -437,7 +461,7 @@ export function rowsToExpedientes(rows: ParsedRow[]): NewExpediente[] {
       contenedores,
       tipoCarga: normalizeHeader(f.tipoCarga).includes('suelta') ? 'carga_suelta' : 'contenedores',
       valores: {
-        tasaCambio: num(f.tasaCambio) || TASA_CAMBIO_DEFAULT,
+        tasaCambio: num(f.tasaCambio) || tasaCambio,
         valorFobTotal, seguro, flete, otros, valorCifTotal,
       },
       regimenAduanero: { codigo: regimenCodigo, nombre: regimenNombre, acuerdo: str(f.acuerdo) },

@@ -9,7 +9,8 @@ import { DataGrid, type GridColDef, type GridRowSelectionModel } from '@mui/x-da
 import { useExpedientesStore } from '../../store/expedientesStore';
 import type { Expediente } from '../../types';
 import { parseWorkbook, rowsToExpedientes, readFileAsArrayBuffer, type ParsedWorkbook } from '../../utils/excel';
-import { buildFullXml, buildSigaXmlFiles, downloadTextFile } from '../../utils/xml';
+import { buildSigaXmlFiles, downloadTextFile } from '../../utils/xml';
+import { useSettingsStore } from '../../store/settingsStore';
 import { validarSiga, type ProblemaSiga } from '../../utils/sigaValidacion';
 
 const PREVIEW_ROWS = 20;
@@ -49,7 +50,9 @@ export default function ImportExportPage() {
     }
   };
 
-  const pendingExpedientes = useMemo(() => (parsed ? rowsToExpedientes(parsed.rows) : []), [parsed]);
+  const tasaUsd = useSettingsStore((s) => s.tasaUsd);
+  /* A sheet without an exchange-rate column takes the rate set in Configuración. */
+  const pendingExpedientes = useMemo(() => (parsed ? rowsToExpedientes(parsed.rows, { tasaCambio: tasaUsd }) : []), [parsed, tasaUsd]);
 
   const confirmImport = () => {
     if (!parsed) return;
@@ -61,13 +64,6 @@ export default function ImportExportPage() {
 
   const selectedExpedientes = () => expedientes.filter((e) => selectedIds.ids.has(e.id));
   const stamp = () => new Date().toISOString().slice(0, 10);
-
-  const handleExportFull = () => {
-    const toExport = selectedExpedientes();
-    if (toExport.length === 0) return;
-    downloadTextFile(buildFullXml(toExport), `expedientes_${stamp()}.xml`);
-    flashExport(t('importExport.exportSuccess'));
-  };
 
   const handleExportSiga = () => {
     const toExport = selectedExpedientes();
@@ -233,10 +229,7 @@ export default function ImportExportPage() {
           )}
 
           <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center' }}>
-            <Button variant="contained" startIcon={<Download />} onClick={handleExportFull} disabled={selectedIds.ids.size === 0}>
-              {t('importExport.exportFullXml')} ({selectedIds.ids.size})
-            </Button>
-            <Button variant="contained" color="secondary" startIcon={<Download />} onClick={handleExportSiga} disabled={selectedIds.ids.size === 0}>
+            <Button variant="contained" startIcon={<Download />} onClick={handleExportSiga} disabled={selectedIds.ids.size === 0}>
               {t('importExport.exportSigaXml')} ({selectedIds.ids.size})
             </Button>
           </Box>

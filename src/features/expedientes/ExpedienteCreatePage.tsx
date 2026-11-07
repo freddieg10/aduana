@@ -23,8 +23,7 @@ export default function ExpedienteCreatePage() {
   const tipoFromUrl = (searchParams.get('tipo') as TipoExpediente) || 'importacion';
   const tasaUsd = useSettingsStore((s) => s.tasaUsd);
   const [form, setForm] = useState<ExpedienteFormData>(() => {
-    const base = emptyFormData(tipoFromUrl);
-    return { ...base, valores: { ...base.valores, tasaCambio: tasaUsd } };
+    return emptyFormData(tipoFromUrl, tasaUsd);
   });
   const [observaciones, setObservaciones] = useState<Observacion[]>([]);
   const [success, setSuccess] = useState(false);
@@ -34,7 +33,7 @@ export default function ExpedienteCreatePage() {
   const handleCreate = () => {
     create({
       ...form,
-      reference: form.reference || form.declaracion.noDeclaracion,
+      reference: form.reference || form.declaracion.noDeclaracion || form.declaracion.docEmbarque,
       checklist: makeDefaultChecklist(),
       observaciones,
       assignedUserId: currentUser?.id ?? '2',
@@ -72,7 +71,7 @@ export default function ExpedienteCreatePage() {
       </Card>
 
       <Box sx={{ mt: 3, display: 'flex', gap: 2 }}>
-        <Button variant="contained" startIcon={<Save />} onClick={handleCreate} disabled={!form.declaracion.noDeclaracion && !form.reference}>
+        <Button variant="contained" startIcon={<Save />} onClick={handleCreate} disabled={!form.declaracion.docEmbarque.trim()}>
           {t('expediente.save')}
         </Button>
         <Button variant="outlined" onClick={() => navigate('/expedientes')}>{t('common.cancel')}</Button>

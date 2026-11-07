@@ -179,6 +179,29 @@ and the field specs):
 - [x] SIGA XML fixed against the accepted DUA; the "Index and length must refer to a location within
   the string" crash was the declarant code (see §6, *SIGA XML*).
 
+## 4d. Cambios pedidos el 2026-11-06 — done
+
+- [x] **Tasa del dólar**: a new expediente takes the rate set in Configuración (also on Excel
+  import, which used a fixed 65), and each expediente can change its own; the field shows when it
+  differs and offers to go back to the Configuración rate.
+- [x] **Valores**: FOB is the sum of the renglones and CIF is FOB + seguro + flete + otros, both
+  read-only. Otros is included because SIGA's own preliquidación adds it into Valor CIF; it is 0
+  unless filled. An expediente without renglones therefore has FOB 0 (store v10 recomputes them).
+- [x] **Renglones**: columns can be moved (drag the title, or Mover a la izquierda / derecha in the
+  column menu; Restablecer columnas undoes it). Order and widths are remembered in the browser.
+- [x] **Países al importar**: names match with or without accents, in either Unicode form, in
+  English or abbreviated ("Spain", "EE.UU."), and UTF-8 CSVs are no longer read as Windows-1252.
+- [x] **Fecha de llegada un día menos**: bare dates were parsed as UTC midnight (the evening
+  before, in Santo Domingo). Fixed for display, ETA highlighting and the Art. 52 day count, which
+  now count calendar days.
+- [x] **Declaración**: ID Secuencia removed; No. Declaración moved to Info. Adicional and no
+  longer required; Doc. Embarque is the required field.
+- [x] **Observación SIGA**: the remark sent in the DUA is a field per expediente under
+  Declaración, defaulting to "DECLARAMOS EN BASE A LA INFORMACIÓN PROPORCIONADA POR EL CLIENTE",
+  separate from the internal observaciones.
+- [x] **One XML button**: "Exportar XML DGA SIGA" stays; "Exportar XML completo" and the lossless
+  app XML behind it are gone.
+
 ## 5. Known technical debt
 
 - Persistence is `localStorage` only, scoped to the login session: data survives a refresh and is wiped on logout (`clearPersistedData`). Fine for a single-user POC; a backend is required for multi-user use. Every store is `persist`-wrapped, so swapping storage for an API is the main job.
@@ -381,6 +404,10 @@ loaded without errors, where it departs from a literal reading of the XSD or the
   are smallint: `0`, never empty. Unknown dates: `1900-01-01T12:00:00`. `DeclarationDate` is the
   date at midnight.
 - Each product ends with a `Remark` repeating its description; the published XSD does not list it.
+- `FormNo` carries the **No. Declaración** (SIGA's field spec calls it "ImDeclarationNo — número de
+  la declaración"). It used to carry the ID secuencia, which Freddie declared obsolete; files that
+  still have one and no declaration number fall back to it. *Assumption — confirm with a SIGA
+  upload.* The header `Remark` is the expediente's Observación SIGA.
 - Left empty because the app has labels, not SIGA codes: `TransportMethod`, and
   `TransportCompanyCode` unless a carrier code was entered. `BrokerEmployeeCode` and
   `BrokerCompanyCode` are empty in the accepted DUA and stay empty.
@@ -460,3 +487,8 @@ Suplidores were left on their own `codigo` + `tid`; only the importer side was s
 | 2026-10-23 | Renglón units stored as SIGA codes, migrated at store v9 | SIGA rejects names; storing the code removes a translation step that could drift. Unknown legacy values ("DOCENAS") stay visible rather than guessed |
 | 2026-10-23 | PDF drawn with jsPDF + autotable, loaded on demand, previewed in the browser's viewer for printing | One renderer for paper and file; html-to-canvas would rasterize the text; the libraries stay out of the main bundle |
 | 2026-10-23 | `NumberField` with local text for numeric inputs | A number-bound `type="number"` field cannot be emptied; Freddie could not delete the default 0 |
+| 2026-11-06 | FOB and CIF derived from the renglones and enforced in the store, not only in the form | Freddie: they are not manually editable. Enforcing it where expedientes are written keeps the XML, the preliquidación and the form consistent whatever path the data took |
+| 2026-11-06 | CIF includes Otros | SIGA's preliquidación report sums Otros into Valor CIF, and so does the tax base; leaving it out would make the screen disagree with both |
+| 2026-11-06 | Column reordering built on the free DataGrid, with order and widths in localStorage | Reordering is a DataGrid Pro feature; the preference is per browser like the theme, not session data |
+| 2026-11-06 | Bare dates parsed as local days (`aFecha`), day counts by calendar | `new Date('YYYY-MM-DD')` is UTC midnight: one day early in Santo Domingo, which Freddie reported on the ETA |
+| 2026-11-06 | FormNo from No. Declaración | ID secuencia declared obsolete; the field spec names the element the declaration number. To confirm with a real upload |

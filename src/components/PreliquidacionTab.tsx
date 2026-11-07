@@ -106,11 +106,7 @@ export default function PreliquidacionTab({ value, onChange }: Props) {
 
   /* ---- warnings ---- */
   const avisos: { severidad: 'error' | 'warning' | 'info'; texto: string }[] = [];
-  const fobRenglones = value.partidas.reduce((s, p) => s + p.valorFob, 0);
   if (calculo.advertencias.includes('tasaCambio')) avisos.push({ severidad: 'error', texto: t('preliq.avisoTasaCambio') });
-  if (value.valores.valorFobTotal > 0 && Math.abs(fobRenglones - value.valores.valorFobTotal) > 0.01) {
-    avisos.push({ severidad: 'warning', texto: t('preliq.avisoFob', { renglones: dinero(fobRenglones), declarado: dinero(value.valores.valorFobTotal) }) });
-  }
   if (value.regimenAduanero.codigo && value.regimenAduanero.codigo !== '1') {
     avisos.push({ severidad: 'info', texto: t('preliq.avisoRegimen', { regimen: value.regimenAduanero.nombre || value.regimenAduanero.codigo }) });
   }

@@ -172,6 +172,20 @@ describe('parsePartidas', () => {
     });
   });
 
+  it('new files take the Settings exchange rate unless the sheet has its own', () => {
+    const buf = workbook({ S: [['Referencia', 'Partida'], ['R1', '0101.21.00']] });
+    expect(rowsToExpedientes(parseWorkbook(buf).rows, { tasaCambio: 60.92 })[0].valores.tasaCambio).toBe(60.92);
+    const conTasa = workbook({ S: [['Referencia', 'Tasa de cambio'], ['R1', 58.5]] });
+    expect(rowsToExpedientes(parseWorkbook(conTasa).rows, { tasaCambio: 60.92 })[0].valores.tasaCambio).toBe(58.5);
+  });
+
+  it('reads an Observación SIGA column, and defaults to the standard text', () => {
+    const buf = workbook({ S: [['Referencia', 'Observación SIGA'], ['R1', 'TEXTO DEL CLIENTE'], ['R2', '']] });
+    const [a, b] = rowsToExpedientes(parseWorkbook(buf).rows);
+    expect(a.declaracion.observacionSiga).toBe('TEXTO DEL CLIENTE');
+    expect(b.declaracion.observacionSiga).toBe('DECLARAMOS EN BASE A LA INFORMACIÓN PROPORCIONADA POR EL CLIENTE');
+  });
+
   it('a "NO" in a yes/no column is no', () => {
     const buf = workbook({ S: [['Partida', 'Descripción', 'Orgánico'], ['0101.21.00', 'caballo', 'NO'], ['0101.21.00', 'caballo', 'SI']] });
     expect(parsePartidas(buf).partidas.map((p) => p.organico)).toEqual([false, true]);

@@ -264,7 +264,47 @@ export const COUNTRIES: Country[] = [
 export const findCountryByCode = (codigo: string): Country | undefined =>
   COUNTRIES.find((c) => c.codigo === codigo);
 
+/**
+ * A country name reduced to what identifies it: no accents, no case, no punctuation, single
+ * spaces. "España", "ESPAÑA", "Espana" and an España written with a combining accent (as some
+ * Mac and CSV sources do) all become "ESPANA".
+ */
+export const claveNombrePais = (nombre: string): string =>
+  (nombre ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+
+/**
+ * Other names spreadsheets use for the same countries: English names of the usual trading
+ * partners, abbreviations and the long official forms. Keys are already in `claveNombrePais` form.
+ */
+const ALIAS_PAIS: Record<string, string> = {
+  'EEUU': '840', 'EE UU': '840', 'E E U U': '840', 'EUA': '840', 'USA': '840', 'U S A': '840', 'US': '840',
+  'UNITED STATES': '840', 'UNITED STATES OF AMERICA': '840', 'ESTADOS UNIDOS DE AMERICA': '840', 'ESTADOS UNIDOS DE NORTEAMERICA': '840',
+  'REPUBLICA POPULAR CHINA': '156', 'CHINA REPUBLICA POPULAR': '156', 'REPUBLICA POPULAR DE CHINA': '156', 'PRC': '156',
+  'REP DOMINICANA': '214', 'REP DOM': '214', 'RD': '214', 'DOMINICAN REPUBLIC': '214',
+  'HOLANDA': '528', 'NETHERLANDS': '528', 'THE NETHERLANDS': '528',
+  'INGLATERRA': '826', 'GRAN BRETANA': '826', 'UK': '826', 'UNITED KINGDOM': '826',
+  'COREA': '410', 'SOUTH KOREA': '410', 'KOREA': '410', 'REPUBLICA DE COREA': '410',
+  'SPAIN': '724', 'GERMANY': '276', 'ITALY': '380', 'FRANCE': '250', 'JAPAN': '392', 'BRAZIL': '076',
+  'THAILAND': '764', 'VIET NAM': '704', 'TURKEY': '792', 'SWITZERLAND': '756', 'BELGIUM': '056',
+  'MALAYSIA': '458', 'BANGLADESH': '050',
+};
+
+const POR_CLAVE = new Map(COUNTRIES.map((c) => [claveNombrePais(c.nombre), c]));
+
+/**
+ * The catalog country for a name as it appears in a document or spreadsheet: accents, case and
+ * spacing do not matter, and common English names and abbreviations are understood. A numeric
+ * code or an ISO alpha-2 code is accepted too.
+ */
 export const findCountryByName = (nombre: string): Country | undefined => {
-  const n = nombre.trim().toUpperCase();
-  return COUNTRIES.find((c) => c.nombre === n);
+  const texto = (nombre ?? '').trim();
+  if (!texto) return undefined;
+  if (/^\d{1,3}$/.test(texto)) return findCountryByCode(texto.padStart(3, '0'));
+  const clave = claveNombrePais(texto);
+  const exacto = POR_CLAVE.get(clave);
+  if (exacto) return exacto;
+  const alias = ALIAS_PAIS[clave];
+  if (alias) return findCountryByCode(alias);
+  if (/^[A-Z]{2}$/.test(clave)) return COUNTRIES.find((c) => c.alpha2 === clave);
+  return undefined;
 };

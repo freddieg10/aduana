@@ -95,7 +95,6 @@ export function buildHojaRegistroHtml(e: Expediente, now = new Date()): string {
   <div class="cols">
     <div><table class="kv">
       ${fila('No. Declaración', d.noDeclaracion)}
-      ${fila('ID Secuencia', d.idSecuencia)}
       ${fila('Tipo de despacho', d.tipoDespacho)}
       ${fila('Administración', `${d.administracionNombre} (${d.administracionCodigo})`)}
       ${fila('Régimen', `${e.regimenAduanero.codigo} — ${e.regimenAduanero.nombre}`)}

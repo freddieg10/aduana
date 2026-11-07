@@ -1,5 +1,6 @@
 import { ExpedienteStatus } from '../types';
 import type { Expediente } from '../types';
+import { aFecha, diasEntre } from './date';
 
 /** Statuses at or past "Presentado" never get ETA highlighting. */
 export const ADVANCED_STATUSES = new Set<ExpedienteStatus>([
@@ -19,9 +20,10 @@ export const WARNING_DAYS = 7;
 export function etaRowClass(exp: Pick<Expediente, 'status' | 'declaracion'>, now = Date.now()): '' | 'row-overdue' | 'row-warning' {
   const eta = exp.declaracion?.eta;
   if (!eta || ADVANCED_STATUSES.has(exp.status)) return '';
-  const etaMs = new Date(eta).getTime();
-  if (isNaN(etaMs)) return '';
-  const daysUntil = (etaMs - now) / (1000 * 60 * 60 * 24);
+  const fecha = aFecha(eta);
+  if (!fecha) return '';
+  // Calendar days: on the ETA day itself the goods arrive today, they are not late yet.
+  const daysUntil = diasEntre(new Date(now), fecha);
   if (daysUntil < 0) return 'row-overdue';
   if (daysUntil <= WARNING_DAYS) return 'row-warning';
   return '';

@@ -18,7 +18,7 @@ const exp = (over: Partial<Expediente> = {}): Expediente => ({
   declaracion: {
     idSecuencia: '', eta: '2026-01-10', tipoDespacho: 'GENERAL', administracionCodigo: '10030',
     administracionNombre: 'HAINA', noDeclaracion: 'DEC-1', docEmbarque: '', depositoDestino: '',
-    puertoEntrada: '', paisProcedenciaCodigo: '724', paisProcedenciaNombre: 'ESPAÑA', facturaComercialNo: '',
+    puertoEntrada: '', paisProcedenciaCodigo: '724', paisProcedenciaNombre: 'ESPAÑA', facturaComercialNo: '', observacionSiga: '',
   },
   importador: { codigo: '101-00001-1', nombre: 'BRAVO S A', tipoDocumento: 'RNC', paisDocumento: '214' },
   agenteAduanal: { codigo: '1', nombre: 'ARMESSAG, SRL' },
@@ -69,7 +69,7 @@ describe('reporteClientes', () => {
 
 describe('reporteDigitadores', () => {
   it('counts files, line items and Art. 52 cases per person', () => {
-    const now = new Date('2026-03-01T00:00:00Z').getTime();
+    const now = new Date(2026, 2, 1, 12).getTime();   // 1 March, local noon
     const list = [
       exp({ id: 'a', declaracion: { ...exp().declaracion, eta: '2026-01-01' } }),   // 59 days, overdue
       exp({ id: 'b', declaracion: { ...exp().declaracion, eta: '2026-02-25' } }),   // 4 days, fine
@@ -123,7 +123,7 @@ describe('historialProductos', () => {
 });
 
 describe('evaluarArt52', () => {
-  const now = new Date('2026-03-01T00:00:00Z').getTime();
+  const now = new Date(2026, 2, 1, 12).getTime();   // 1 March, local noon
 
   it('applies once the file is older than the configured window and still unfiled', () => {
     const e = exp({ declaracion: { ...exp().declaracion, eta: '2026-01-01' } });
@@ -152,7 +152,7 @@ describe('evaluarArt52', () => {
 });
 
 describe('porLlegar / llegadosNoPresentados', () => {
-  const now = new Date('2026-03-01T00:00:00Z').getTime();
+  const now = new Date(2026, 2, 1, 12).getTime();   // 1 March, local noon
 
   it('splits files by whether the goods have arrived', () => {
     const futuro = exp({ id: 'f', declaracion: { ...exp().declaracion, eta: '2026-04-01' } });

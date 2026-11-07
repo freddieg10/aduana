@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { migrateExpediente } from './expedientesStore';
+import { migrateExpediente, useExpedientesStore } from './expedientesStore';
+import { emptyFormData } from '../utils/expedienteDefaults';
+import { emptyPartida, withDerived } from '../utils/partida';
 
 describe('migrateExpediente', () => {
   it('converts a v1 record with a notes string into observaciones and adds staff fields', () => {
@@ -87,5 +89,35 @@ describe('migrateExpediente', () => {
     expect(out.informacionAdicional.medioTransporte).toBe('');
     expect(out.digitador).toBe('Ana');
     expect(out.gestor).toBe('Pedro');
+  });
+
+  it('v10: FOB and CIF follow the renglones, and the SIGA remark gets its standard text', () => {
+    const out = migrateExpediente({
+      id: '10', reference: 'R10', observaciones: [], digitador: '', gestor: '',
+      declaracion: { administracionCodigo: '10030', administracionNombre: 'ADMINISTRACION HAINA ORIENTAL', tipoDespacho: 'GENERAL' },
+      valores: { tasaCambio: 60, valorFobTotal: 999, seguro: 10, flete: 90, otros: 5, valorCifTotal: 1 },
+      partidas: [{ id: 'a', valorFob: 100.1, cantidad: 1 }, { id: 'b', valorFob: 200.2, cantidad: 1 }],
+    });
+    expect(out.valores).toMatchObject({ valorFobTotal: 300.3, valorCifTotal: 405.3 });
+    expect(out.declaracion.observacionSiga).toBe('DECLARAMOS EN BASE A LA INFORMACIÓN PROPORCIONADA POR EL CLIENTE');
+    const editada = migrateExpediente({ id: '11', reference: 'R11', observaciones: [], digitador: '', gestor: '', declaracion: { observacionSiga: 'TEXTO PROPIO' } });
+    expect(editada.declaracion.observacionSiga).toBe('TEXTO PROPIO');
+  });
+});
+
+describe('expedientes store: FOB and CIF are never typed in', () => {
+  it('recomputes them on create and update', () => {
+    const store = useExpedientesStore.getState();
+    const base = { ...emptyFormData('importacion', 60.92), declaracion: { ...emptyFormData('importacion').declaracion, docEmbarque: 'BL-X' } };
+    const creado = store.create({
+      ...base, checklist: [], observaciones: [], assignedUserId: '',
+      valores: { ...base.valores, valorFobTotal: 1, seguro: 2, flete: 3, otros: 0, valorCifTotal: 1 },
+      partidas: [withDerived({ ...emptyPartida(), valorFob: 1000, cantidad: 10 })],
+    });
+    expect(creado.valores).toMatchObject({ tasaCambio: 60.92, valorFobTotal: 1000, valorCifTotal: 1005 });
+    useExpedientesStore.getState().update(creado.id, { ...base, valores: { ...creado.valores, flete: 95 }, partidas: [...creado.partidas, withDerived({ ...emptyPartida(), valorFob: 500, cantidad: 1 })] });
+    const despues = useExpedientesStore.getState().expedientes.find((e) => e.id === creado.id)!;
+    expect(despues.valores).toMatchObject({ valorFobTotal: 1500, valorCifTotal: 1597 });
+    useExpedientesStore.getState().remove(creado.id);
   });
 });

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert, Autocomplete, Box, Button, Card, CardContent, Divider, Grid, MenuItem,
+  Alert, Autocomplete, Box, Button, Card, CardContent, Divider, Grid, Link, MenuItem,
   Paper, Tab, Tabs, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   TextField, Typography, IconButton,
 } from '@mui/material';
@@ -18,6 +18,7 @@ import { validarVuce, validarNoTemporal } from '../utils/vuce';
 import { MEDIOS_TRANSPORTE } from '../data/catalogos';
 import RenglonesGrid from './RenglonesGrid';
 import NumberField from './NumberField';
+import { conValoresCalculados } from '../utils/valores';
 import PreliquidacionTab from './PreliquidacionTab';
 import { COUNTRIES, findCountryByCode } from '../data/countries';
 import { PUERTOS_RD } from '../data/puertos';
@@ -42,6 +43,11 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 const updateAt = <T,>(arr: T[], i: number, patch: Partial<T>): T[] =>
   arr.map((x, idx) => (idx === i ? { ...x, ...patch } : x));
 
+/* Derived values: shaded so they read as calculated, not as an input left empty. */
+const soloLectura = { '& .MuiInputBase-root': { bgcolor: 'action.hover' } } as const;
+
+const dinero = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+
 const withCurrent = (options: string[], current: string) =>
   current && !options.includes(current) ? [current, ...options] : options;
 
@@ -57,13 +63,15 @@ export default function ExpedienteForm({ value, onChange, extraTabs = [] }: Prop
   const depositos = useRelacionadosStore((s) => s.depositos);
   const digitadores = useSettingsStore((s) => s.digitadores);
   const gestores = useSettingsStore((s) => s.gestores);
+  const tasaUsd = useSettingsStore((s) => s.tasaUsd);
 
   const [tab, setTab] = useState(0);
   const [consignatarioEdited, setConsignatarioEdited] = useState(
     value.importador.codigo !== value.consignatario.codigo || value.importador.nombre !== value.consignatario.nombre,
   );
 
-  const patch = (p: Partial<ExpedienteFormData>) => onChange({ ...value, ...p });
+  /* FOB and CIF are derived: every edit recomputes them, so they cannot drift from the renglones. */
+  const patch = (p: Partial<ExpedienteFormData>) => onChange(conValoresCalculados({ ...value, ...p }));
   const d = value.declaracion;
   const setDecl = (p: Partial<ExpedienteFormData['declaracion']>) => patch({ declaracion: { ...d, ...p } });
 
@@ -128,7 +136,7 @@ export default function ExpedienteForm({ value, onChange, extraTabs = [] }: Prop
               </TextField>
             </Grid>
             <Grid size={{ xs: 12, sm: 4 }}>
-              <TextField fullWidth label={t('detail.idSecuencia')} value={d.idSecuencia} onChange={(e) => setDecl({ idSecuencia: e.target.value })} />
+              <TextField fullWidth required label={t('detail.docEmbarque')} value={d.docEmbarque} onChange={(e) => setDecl({ docEmbarque: e.target.value })} />
             </Grid>
             <Grid size={{ xs: 12, sm: 8 }}>
               <TextField select fullWidth label={t('detail.administracionNombre')} value={d.administracionCodigo} onChange={(e) => handleAdminChange(e.target.value)}>
@@ -138,8 +146,6 @@ export default function ExpedienteForm({ value, onChange, extraTabs = [] }: Prop
             <Grid size={{ xs: 12, sm: 4 }}>
               <TextField fullWidth label={t('detail.administracionCodigo')} value={d.administracionCodigo} slotProps={{ input: { readOnly: true } }} helperText={t('detail.autoFilled')} />
             </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth required label={t('detail.noDeclaracion')} value={d.noDeclaracion} onChange={(e) => setDecl({ noDeclaracion: e.target.value })} /></Grid>
-            <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth label={t('detail.docEmbarque')} value={d.docEmbarque} onChange={(e) => setDecl({ docEmbarque: e.target.value })} /></Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
               <TextField select fullWidth label={t('detail.depositoDestino')} value={d.depositoDestino} onChange={(e) => setDecl({ depositoDestino: e.target.value })}>
                 <MenuItem value="">—</MenuItem>
@@ -175,6 +181,14 @@ export default function ExpedienteForm({ value, onChange, extraTabs = [] }: Prop
               <TextField fullWidth label={t('detail.paisProcedenciaCodigo')} value={d.paisProcedenciaCodigo} slotProps={{ input: { readOnly: true } }} helperText={t('detail.autoFilled')} />
             </Grid>
             <Grid size={{ xs: 12, sm: 4 }}><TextField fullWidth label={t('detail.facturaComercialNo')} value={d.facturaComercialNo} onChange={(e) => setDecl({ facturaComercialNo: e.target.value })} /></Grid>
+            <Grid size={{ xs: 12 }}>
+              <TextField
+                fullWidth multiline minRows={2} label={t('detail.observacionSiga')}
+                value={d.observacionSiga} onChange={(e) => setDecl({ observacionSiga: e.target.value })}
+                helperText={t('detail.observacionSigaHint', { n: d.observacionSiga.length })}
+                slotProps={{ htmlInput: { maxLength: 1000 } }}
+              />
+            </Grid>
           </Grid>
 
           <Divider sx={{ my: 3 }} />
@@ -340,11 +354,37 @@ export default function ExpedienteForm({ value, onChange, extraTabs = [] }: Prop
           <Card><CardContent>
             <SectionTitle>{t('detail.valores')}</SectionTitle>
             <Grid container spacing={2}>
-              {(['tasaCambio', 'valorFobTotal', 'seguro', 'flete', 'otros', 'valorCifTotal'] as const).map((k) => (
+              <Grid size={{ xs: 12, sm: 4 }}>
+                <NumberField
+                  fullWidth label={t('detail.tasaCambio')} value={value.valores.tasaCambio}
+                  onChange={(n) => patch({ valores: { ...value.valores, tasaCambio: n } })}
+                  helperText={value.valores.tasaCambio === tasaUsd
+                    ? t('detail.tasaDeConfiguracion')
+                    : <>{t('detail.tasaPropia', { tasa: tasaUsd })}{' '}
+                        <Link component="button" type="button" variant="caption" onClick={() => patch({ valores: { ...value.valores, tasaCambio: tasaUsd } })}>
+                          {t('detail.usarTasaConfiguracion')}
+                        </Link>
+                      </>}
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 4 }}>
+                <TextField
+                  fullWidth label={t('detail.valorFobTotal')} value={dinero(value.valores.valorFobTotal)}
+                  helperText={t('detail.fobCalculado')} slotProps={{ input: { readOnly: true }, htmlInput: { 'aria-readonly': true } }} sx={soloLectura}
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 4 }} />
+              {(['seguro', 'flete', 'otros'] as const).map((k) => (
                 <Grid size={{ xs: 12, sm: 4 }} key={k}>
                   <NumberField fullWidth label={t(`detail.${k}`)} value={value.valores[k]} onChange={(n) => patch({ valores: { ...value.valores, [k]: n } })} />
                 </Grid>
               ))}
+              <Grid size={{ xs: 12, sm: 4 }}>
+                <TextField
+                  fullWidth label={t('detail.valorCifTotal')} value={dinero(value.valores.valorCifTotal)}
+                  helperText={t('detail.cifCalculado')} slotProps={{ input: { readOnly: true }, htmlInput: { 'aria-readonly': true } }} sx={soloLectura}
+                />
+              </Grid>
             </Grid>
           </CardContent></Card>
 
@@ -461,6 +501,10 @@ export default function ExpedienteForm({ value, onChange, extraTabs = [] }: Prop
           <SectionTitle>{t('detail.tabInfoAdicional')}</SectionTitle>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>{t('detail.infoAdicionalHint')}</Typography>
           <Grid container spacing={2}>
+            <Grid size={{ xs: 12, sm: 4 }}>
+              <TextField fullWidth label={t('detail.noDeclaracion')} value={d.noDeclaracion} onChange={(e) => setDecl({ noDeclaracion: e.target.value })} helperText={t('detail.noDeclaracionHint')} />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 8 }} />
             <Grid size={{ xs: 12, sm: 4 }}><TextField fullWidth label={t('detail.transportistaCodigo')} value={ia.transportistaCodigo} onChange={(e) => setIa({ transportistaCodigo: e.target.value })} /></Grid>
             <Grid size={{ xs: 12, sm: 8 }}><TextField fullWidth label={t('detail.transportistaNombre')} value={ia.transportistaNombre} onChange={(e) => setIa({ transportistaNombre: e.target.value })} /></Grid>
             <Grid size={{ xs: 12, sm: 5 }}>
