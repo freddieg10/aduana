@@ -5,7 +5,7 @@ import {
   FormControlLabel, Grid, MenuItem, TextField, Typography,
 } from '@mui/material';
 import type { Partida } from '../types';
-import { ESTADOS_PRODUCTO } from '../data/catalogos';
+import { ESTADOS_PRODUCTO, TIPOS_VEHICULO, findTipoVehiculo } from '../data/catalogos';
 import NumberField from './NumberField';
 
 interface Props {
@@ -30,6 +30,8 @@ export default function PartidaDetailDialog({ partida, onClose, onSave }: Props)
 
   const set = (p: Partial<Partida>) => setDraft({ ...draft, ...p });
   const setVeh = (p: Partial<Partida['vehiculo']>) => setDraft({ ...draft, vehiculo: { ...draft.vehiculo, ...p } });
+  /* A type stored before the IC58 table (or imported unrecognised) stays visible, flagged. */
+  const tipoDesconocido = draft.vehiculo.tipo && !findTipoVehiculo(draft.vehiculo.tipo) ? draft.vehiculo.tipo : '';
 
   return (
     <Dialog open onClose={onClose} maxWidth="md" fullWidth>
@@ -75,7 +77,17 @@ export default function PartidaDetailDialog({ partida, onClose, onSave }: Props)
         <Divider sx={{ my: 2 }} />
         <Section>{t('detail.detalleVehiculo')}</Section>
         <Grid container spacing={2} sx={{ mt: 0 }}>
-          <Grid size={{ xs: 12, sm: 4 }}><TextField fullWidth size="small" label={t('detail.vehiculoTipo')} value={draft.vehiculo.tipo} onChange={(e) => setVeh({ tipo: e.target.value })} /></Grid>
+          <Grid size={{ xs: 12, sm: 4 }}>
+            <TextField
+              select fullWidth size="small" label={t('detail.vehiculoTipo')} value={draft.vehiculo.tipo}
+              onChange={(e) => setVeh({ tipo: e.target.value })}
+              error={Boolean(tipoDesconocido)} helperText={tipoDesconocido ? t('detail.vehiculoTipoDesconocido') : undefined}
+            >
+              <MenuItem value="">—</MenuItem>
+              {tipoDesconocido && <MenuItem value={tipoDesconocido}>{tipoDesconocido}</MenuItem>}
+              {TIPOS_VEHICULO.map((v) => <MenuItem key={v.codigo} value={v.codigo}>{v.nombre} ({v.codigo})</MenuItem>)}
+            </TextField>
+          </Grid>
           <Grid size={{ xs: 12, sm: 8 }}><TextField fullWidth size="small" label={t('detail.vehiculoChasis')} value={draft.vehiculo.chasis} onChange={(e) => setVeh({ chasis: e.target.value })} /></Grid>
           <Grid size={{ xs: 12, sm: 4 }}><TextField fullWidth size="small" label={t('detail.vehiculoColor')} value={draft.vehiculo.color} onChange={(e) => setVeh({ color: e.target.value })} /></Grid>
           <Grid size={{ xs: 12, sm: 4 }}><TextField fullWidth size="small" label={t('detail.vehiculoMotor')} value={draft.vehiculo.motor} onChange={(e) => setVeh({ motor: e.target.value })} /></Grid>

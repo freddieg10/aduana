@@ -6,9 +6,9 @@ import { ArrowBack, Save, FlightLand, FlightTakeoff } from '@mui/icons-material'
 import { useExpedientesStore } from '../../store/expedientesStore';
 import { useAuthStore } from '../../store/authStore';
 import type { ExpedienteFormData, Observacion, TipoExpediente } from '../../types';
-import { makeDefaultChecklist } from '../../data/catalogos';
 import { makeObservacion } from '../../utils/observaciones';
 import { emptyFormData } from '../../utils/expedienteDefaults';
+import { validarExpediente } from '../../utils/validacionExpediente';
 import { useSettingsStore } from '../../store/settingsStore';
 import ExpedienteForm from '../../components/ExpedienteForm';
 import ObservationsTimeline from '../../components/ObservationsTimeline';
@@ -22,19 +22,19 @@ export default function ExpedienteCreatePage() {
 
   const tipoFromUrl = (searchParams.get('tipo') as TipoExpediente) || 'importacion';
   const tasaUsd = useSettingsStore((s) => s.tasaUsd);
-  const [form, setForm] = useState<ExpedienteFormData>(() => {
-    return emptyFormData(tipoFromUrl, tasaUsd);
-  });
+  const remarkSiga = useSettingsStore((s) => s.remarkSiga);
+  const [form, setForm] = useState<ExpedienteFormData>(() => emptyFormData(tipoFromUrl, tasaUsd, remarkSiga));
   const [observaciones, setObservaciones] = useState<Observacion[]>([]);
   const [success, setSuccess] = useState(false);
 
   const usuario = currentUser?.name ?? 'Usuario';
+  const errores = validarExpediente(form);
 
   const handleCreate = () => {
+    if (errores.length) return;
     create({
       ...form,
       reference: form.reference || form.declaracion.noDeclaracion || form.declaracion.docEmbarque,
-      checklist: makeDefaultChecklist(),
       observaciones,
       assignedUserId: currentUser?.id ?? '2',
     });
@@ -70,8 +70,14 @@ export default function ExpedienteCreatePage() {
         </CardContent>
       </Card>
 
+      {errores.length > 0 && (
+        <Alert severity="warning" sx={{ mt: 3 }}>
+          {t('validacion.titulo')} {errores.map((e) => t(`validacion.${e}`)).join(' · ')}
+        </Alert>
+      )}
+
       <Box sx={{ mt: 3, display: 'flex', gap: 2 }}>
-        <Button variant="contained" startIcon={<Save />} onClick={handleCreate} disabled={!form.declaracion.docEmbarque.trim()}>
+        <Button variant="contained" startIcon={<Save />} onClick={handleCreate} disabled={errores.length > 0}>
           {t('expediente.save')}
         </Button>
         <Button variant="outlined" onClick={() => navigate('/expedientes')}>{t('common.cancel')}</Button>

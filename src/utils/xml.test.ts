@@ -11,10 +11,6 @@ const NOW = new Date('2026-09-03T12:00:00Z');
 
 const sample: Expediente = {
   id: 'x1', reference: 'DEC-1 <test> & "q"', tipoExpediente: 'importacion', status: ExpedienteStatus.Presentado,
-  checklist: [
-    { id: 'c1', label: 'A', completed: true, completedAt: '2026-01-01T00:00:00Z' },
-    { id: 'c2', label: 'B', completed: false, completedAt: null },
-  ],
   declaracion: {
     idSecuencia: '1', eta: '2026-02-25', tipoDespacho: 'GENERAL', administracionCodigo: '10030', administracionNombre: 'ADMINISTRACION HAINA ORIENTAL',
     noDeclaracion: 'DEC-1', docEmbarque: 'BL-1', depositoDestino: '', puertoEntrada: 'Rio Haina', paisProcedenciaCodigo: '724', paisProcedenciaNombre: 'ESPAÑA', facturaComercialNo: 'F-1', observacionSiga: 'DECLARAMOS EN BASE A LA INFORMACIÓN PROPORCIONADA POR EL CLIENTE',
@@ -35,7 +31,7 @@ const sample: Expediente = {
     id: 'p1', codigoPartida: '4818.30.00', codigoProducto: 'SP4020', descripcion: 'Servilletas',
     cantidad: 10, unidad: 'KILOGRAMOS', paisOrigen: 'ESPAÑA', valorFob: 100, facturaDva: 'F-1',
     marca: 'SUAO', estadoProducto: 'IC04-002', certificadoOrigen: true, certificadoOrigenNo: 'CO-9',
-    vehiculo: { tipo: 'SEDAN', chasis: 'CH-1', color: 'ROJO', motor: 'M-1', cc: 1600 },
+    vehiculo: { tipo: 'IC58-008', chasis: 'CH-1', color: 'ROJO', motor: 'M-1', cc: 1600 },
   })],
   informacionAdicional: {
     ...emptyInformacionAdicional(),
@@ -168,6 +164,16 @@ describe('buildSigaImportXml (ImportDUA.xsd)', () => {
   it('does not leak app-only concepts', () => {
     expect(xml).not.toContain('checklist');
     expect(xml).not.toContain('observac');
+  });
+
+  it('dates the declaration with the Fecha de declaración when one is recorded, else today', () => {
+    expect(xml).toContain('<DeclarationDate>2026-09-03T00:00:00</DeclarationDate>');
+    const conFecha = buildSigaImportXml([{ ...sample, informacionAdicional: { ...sample.informacionAdicional, fechaDeclaracion: '2026-12-15' } }], NOW);
+    expect(conFecha).toContain('<DeclarationDate>2026-12-15T00:00:00</DeclarationDate>');
+  });
+
+  it('sends the vehicle type as its IC58 code', () => {
+    expect(xml).toContain('<VehicleType>IC58-008</VehicleType>');
   });
 });
 

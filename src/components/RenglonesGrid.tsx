@@ -2,7 +2,7 @@ import { createContext, useContext, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Box, Button, IconButton, ListItemIcon, ListItemText, MenuItem, Tooltip, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
-import { Add, ArrowBack, ArrowForward, ContentCopy, Delete, DragIndicator, RestartAlt, Upload, Visibility, WarningAmber } from '@mui/icons-material';
+import { Add, ArrowBack, ArrowForward, ContentCopy, Delete, DragIndicator, RestartAlt, TableView, Upload, Visibility, WarningAmber } from '@mui/icons-material';
 import { DataGrid, GridColumnMenu, type GridColDef, type GridColumnMenuItemProps, type GridColumnMenuProps } from '@mui/x-data-grid';
 import type { Partida } from '../types';
 import { UNIDADES } from '../data/catalogos';
@@ -10,6 +10,7 @@ import { COUNTRIES } from '../data/countries';
 import { exigeArticuloRegistrado } from '../data/subpartidasNoTemporales';
 import { emptyPartida, tieneDetalle, withDerived } from '../utils/partida';
 import { parsePartidas, readFileAsArrayBuffer } from '../utils/excel';
+import { descargarPlanillaBase } from '../utils/planilla';
 import PartidaDetailDialog from './PartidaDetailDialog';
 import { cargarPreferencias, guardarPreferencias, moverAntesDe, moverUnPaso, ordenarColumnas, type PreferenciasColumnas } from '../utils/preferenciasColumnas';
 
@@ -136,7 +137,8 @@ export default function RenglonesGrid({ partidas, onChange }: Props) {
     setImportError('');
     setImportWarning('');
     try {
-      const { partidas: nuevas, unmappedHeaders } = parsePartidas(await readFileAsArrayBuffer(file));
+      const { partidas: nuevas, unmappedHeaders, sinHojaRenglones } = parsePartidas(await readFileAsArrayBuffer(file));
+      if (sinHojaRenglones) { setImportError(t('detail.sinHojaRenglones')); return; }
       onChange([...partidas, ...nuevas]);
       if (unmappedHeaders.length) setImportWarning(t('detail.unmappedColumns', { cols: unmappedHeaders.join(', ') }));
     } catch {
@@ -214,6 +216,7 @@ export default function RenglonesGrid({ partidas, onChange }: Props) {
         <Box sx={{ flexGrow: 1 }} />
         <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" hidden onChange={importar} />
         <Button variant="outlined" size="small" startIcon={<Upload />} onClick={() => fileRef.current?.click()}>{t('detail.importRenglonesXlsx')}</Button>
+        <Button size="small" startIcon={<TableView />} onClick={descargarPlanillaBase}>{t('importExport.descargarPlanilla')}</Button>
       </Box>
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>{t('detail.renglonesHint')}</Typography>
       {importError && <Alert severity="error" sx={{ mb: 2 }}>{importError}</Alert>}

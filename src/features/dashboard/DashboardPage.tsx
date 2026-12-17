@@ -17,6 +17,8 @@ import {
   CheckCircle,
   Assignment,
   LocalShipping,
+  HourglassTop,
+  Payments,
 } from "@mui/icons-material";
 import {
   useExpedientesStore,
@@ -26,20 +28,23 @@ import { useNotificationStore } from "../../store/notificationStore";
 import { useNavigate } from "react-router";
 import { ExpedienteStatus } from "../../types";
 import { fmtDateTime } from "../../utils/date";
+import { antesDePresentado } from "../../utils/estados";
 
 const STATUS_CONFIG: Record<
   ExpedienteStatus,
   { color: "default" | "primary" | "info" | "success" | "warning"; icon: React.ReactNode }
 > = {
-  [ExpedienteStatus.Registrado]:          { color: "default",  icon: <Assignment /> },
-  [ExpedienteStatus.Manifestado]:         { color: "default",  icon: <Assignment /> },
-  [ExpedienteStatus.PendienteInfo]:       { color: "warning",  icon: <PendingActions /> },
-  [ExpedienteStatus.PreLiquidado]:        { color: "warning",  icon: <PendingActions /> },
-  [ExpedienteStatus.Presentado]:          { color: "primary",  icon: <Loop /> },
-  [ExpedienteStatus.ProcesoVerificacion]: { color: "primary",  icon: <Loop /> },
-  [ExpedienteStatus.Verificado]:          { color: "info",     icon: <CheckCircle /> },
-  [ExpedienteStatus.Despacho]:            { color: "info",     icon: <LocalShipping /> },
-  [ExpedienteStatus.Completo]:            { color: "success",  icon: <CheckCircle /> },
+  [ExpedienteStatus.Registrado]:            { color: "default",  icon: <Assignment /> },
+  [ExpedienteStatus.Manifestado]:           { color: "default",  icon: <Assignment /> },
+  [ExpedienteStatus.PendienteInfo]:         { color: "warning",  icon: <PendingActions /> },
+  [ExpedienteStatus.EnEsperaAprobaciones]:  { color: "warning",  icon: <HourglassTop /> },
+  [ExpedienteStatus.PreLiquidado]:          { color: "warning",  icon: <PendingActions /> },
+  [ExpedienteStatus.Presentado]:            { color: "primary",  icon: <Loop /> },
+  [ExpedienteStatus.EnVerificacion]:        { color: "primary",  icon: <Loop /> },
+  [ExpedienteStatus.Verificado]:            { color: "info",     icon: <CheckCircle /> },
+  [ExpedienteStatus.EnEsperaPagoImpuestos]: { color: "info",     icon: <Payments /> },
+  [ExpedienteStatus.Despacho]:              { color: "info",     icon: <LocalShipping /> },
+  [ExpedienteStatus.Completo]:              { color: "success",  icon: <CheckCircle /> },
 };
 
 export default function DashboardPage() {
@@ -49,21 +54,10 @@ export default function DashboardPage() {
   const getExpById = useExpedientesStore((s) => s.getById);
   const notifications = useNotificationStore((s) => s.notifications);
 
-  const counts: Record<ExpedienteStatus, number> = {
-    [ExpedienteStatus.Registrado]: 0,
-    [ExpedienteStatus.Manifestado]: 0,
-    [ExpedienteStatus.PendienteInfo]: 0,
-    [ExpedienteStatus.PreLiquidado]: 0,
-    [ExpedienteStatus.Presentado]: 0,
-    [ExpedienteStatus.ProcesoVerificacion]: 0,
-    [ExpedienteStatus.Verificado]: 0,
-    [ExpedienteStatus.Despacho]: 0,
-    [ExpedienteStatus.Completo]: 0,
-  };
-  expedientes.forEach((e) => counts[e.status]++);
-
-  const pendingCount = counts[ExpedienteStatus.Registrado] + counts[ExpedienteStatus.Manifestado] + counts[ExpedienteStatus.PendienteInfo] + counts[ExpedienteStatus.PreLiquidado];
-  const inProgressCount = counts[ExpedienteStatus.Presentado] + counts[ExpedienteStatus.ProcesoVerificacion] + counts[ExpedienteStatus.Verificado] + counts[ExpedienteStatus.Despacho];
+  /* Pendientes: not filed yet. En progreso: filed and not finished. */
+  const pendingCount = expedientes.filter((e) => antesDePresentado(e.status)).length;
+  const completedCount = expedientes.filter((e) => e.status === ExpedienteStatus.Completo).length;
+  const inProgressCount = expedientes.length - pendingCount - completedCount;
 
   const active = expedientes.filter((e) => e.status !== ExpedienteStatus.Completo);
 
@@ -93,7 +87,7 @@ export default function DashboardPage() {
           },
           {
             label: t("dashboard.completed"),
-            value: counts[ExpedienteStatus.Completo],
+            value: completedCount,
             color: "#22c55e",
           },
         ].map((card) => (
@@ -153,7 +147,7 @@ export default function DashboardPage() {
                 {t("dashboard.progressOverview")}
               </Typography>
               {active.map((exp) => {
-                const pct = computeProgress(exp.checklist);
+                const pct = computeProgress(exp.status);
                 const cfg = STATUS_CONFIG[exp.status];
                 return (
                   <Box key={exp.id} sx={{ mb: 2 }}>

@@ -4,10 +4,52 @@ import {
   Alert, Box, Button, Card, CardContent, Chip, Grid, IconButton, InputAdornment, MenuItem,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography, Paper,
 } from '@mui/material';
-import { Add, Delete, Save } from '@mui/icons-material';
+import { Add, Delete, RestartAlt, Save } from '@mui/icons-material';
 import { useSettingsStore, type TarifaServicio } from '../../store/settingsStore';
 import { fmtDateTime } from '../../utils/date';
+import { REMARK_ESTANDAR } from '../../data/catalogos';
 import NumberField from '../../components/NumberField';
+
+/**
+ * The standard Observación SIGA: what a new expediente (or an imported one) carries as the DUA's
+ * Remark. Held as a draft until saved, so a half-typed sentence never reaches a new file.
+ */
+function RemarkSiga() {
+  const { t } = useTranslation();
+  const remarkSiga = useSettingsStore((s) => s.remarkSiga);
+  const setRemarkSiga = useSettingsStore((s) => s.setRemarkSiga);
+  const [draft, setDraft] = useState(remarkSiga);
+  const [guardado, setGuardado] = useState(false);
+  const guardar = () => {
+    setRemarkSiga(draft.trim());
+    setDraft(draft.trim());
+    setGuardado(true);
+    setTimeout(() => setGuardado(false), 2500);
+  };
+  return (
+    <Card sx={{ mb: 3 }}>
+      <CardContent>
+        <Typography variant="h6" gutterBottom>{t('settings.remarkSiga')}</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('settings.remarkSigaHint')}</Typography>
+        {guardado && <Alert severity="success" sx={{ mb: 2 }}>{t('expediente.saveSuccess')}</Alert>}
+        <TextField
+          fullWidth multiline minRows={2} label={t('detail.observacionSiga')}
+          value={draft} onChange={(e) => setDraft(e.target.value)}
+          helperText={`${draft.length}/1000`}
+          slotProps={{ htmlInput: { maxLength: 1000 } }}
+        />
+        <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
+          <Button variant="contained" startIcon={<Save />} onClick={guardar} disabled={draft.trim() === remarkSiga}>
+            {t('expediente.save')}
+          </Button>
+          <Button startIcon={<RestartAlt />} onClick={() => setDraft(REMARK_ESTANDAR)} disabled={draft === REMARK_ESTANDAR}>
+            {t('settings.remarkSigaOriginal')}
+          </Button>
+        </Box>
+      </CardContent>
+    </Card>
+  );
+}
 
 /** Editable list of names (digitadores / gestores). */
 function ListaNombres({ titulo, nombres, onChange }: { titulo: string; nombres: string[]; onChange: (n: string[]) => void }) {
@@ -98,6 +140,8 @@ export default function SettingsPage() {
           <Alert severity="info" sx={{ mt: 2 }}>{t('settings.tasaAutoNota')}</Alert>
         </CardContent>
       </Card>
+
+      <RemarkSiga />
 
       <Card sx={{ mb: 3 }}>
         <CardContent>

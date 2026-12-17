@@ -64,7 +64,7 @@ export default function ClientPortalPage() {
 
       <Grid container spacing={2}>
         {mine.map((e) => {
-          const pct = computeProgress(e.checklist);
+          const pct = computeProgress(e.status);
           return (
             <Grid size={{ xs: 12, md: 6 }} key={e.id}>
               <Card>

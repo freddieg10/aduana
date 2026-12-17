@@ -39,6 +39,15 @@ describe('migratePartida', () => {
     expect(out.marca).toBe('SUAO');
     expect(out.unitario).toBe(25);
   });
+
+  it('turns a vehicle type SIGA knows into its IC58 code and leaves the rest visible', () => {
+    const veh = (tipo: string) => migratePartida({ ...emptyPartida(), vehiculo: { ...emptyPartida().vehiculo, tipo } }).vehiculo.tipo;
+    expect(veh('Jeep')).toBe('IC58-022');
+    expect(veh('demas maquinarias agricolas')).toBe('IC58-018');
+    expect(veh('IC58-008')).toBe('IC58-008');
+    expect(veh('JEEPETA')).toBe('JEEPETA');
+    expect(veh('')).toBe('');
+  });
 });
 
 describe('tieneDetalle', () => {

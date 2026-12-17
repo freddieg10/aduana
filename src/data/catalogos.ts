@@ -81,6 +81,9 @@ export const TIPOS_DESPACHO: TipoDespacho[] = [
 
 export const TIPOS_DESPACHO_LABELS = TIPOS_DESPACHO.map((t) => t.nombre);
 
+/** Tipo de despacho is required; a new expediente, an import and an old blank record get this. */
+export const TIPO_DESPACHO_DEFAULT = 'GENERAL';
+
 /** SIGA code for a stored clearance-type label, falling back to the label itself. */
 export const tipoDespachoCodigo = (nombre: string) =>
   TIPOS_DESPACHO.find((t) => t.nombre === nombre)?.codigo || nombre;
@@ -279,6 +282,69 @@ export function unidadSiga(valor: string): string {
 export const nombreUnidad = (codigo: string) => UNIDADES.find((u) => u.codigo === codigo)?.nombre ?? codigo;
 
 /**
+ * SIGA vehicle types (VehicleType, table IC58), as Freddie supplied them on 2026-12-17. The DUA
+ * carries the code; renglones store the code and show the name. The table has no IC58-006 or
+ * IC58-007; they are left out rather than guessed. Listed in code order, which is alphabetical.
+ */
+export interface TipoVehiculo {
+  codigo: string;
+  nombre: string;
+}
+
+export const TIPOS_VEHICULO: TipoVehiculo[] = [
+  { codigo: 'IC58-001', nombre: 'AMBULANCIA' },
+  { codigo: 'IC58-002', nombre: 'AUTOBUS MAS DE 30 PASAJEROS' },
+  { codigo: 'IC58-003', nombre: 'AUTOBUS PRIVADO' },
+  { codigo: 'IC58-004', nombre: 'AUTOBUS PUB. INTERURB.' },
+  { codigo: 'IC58-005', nombre: 'AUTOBUS PUB. URBANO' },
+  { codigo: 'IC58-008', nombre: 'AUTOMOVIL PRIVADO' },
+  { codigo: 'IC58-009', nombre: 'AUTOMOVIL TURISTICO' },
+  { codigo: 'IC58-010', nombre: 'CAMION BOMBEROS' },
+  { codigo: 'IC58-011', nombre: 'CAMION CISTERNAS' },
+  { codigo: 'IC58-012', nombre: 'CAMION GRUA' },
+  { codigo: 'IC58-013', nombre: 'CAMIONETA' },
+  { codigo: 'IC58-014', nombre: 'CARGA' },
+  { codigo: 'IC58-015', nombre: 'CARRITOS DE GOLF' },
+  { codigo: 'IC58-016', nombre: 'COMPACTADORES DE BASURA' },
+  { codigo: 'IC58-017', nombre: 'DEMAS CAMIONES' },
+  { codigo: 'IC58-018', nombre: 'DEMÁS MAQUINARIAS AGRÍCOLAS' },
+  { codigo: 'IC58-019', nombre: 'FRIGORIFICOS' },
+  { codigo: 'IC58-020', nombre: 'FUNEBRE' },
+  { codigo: 'IC58-021', nombre: 'HORMIGONEROS' },
+  { codigo: 'IC58-022', nombre: 'JEEP' },
+  { codigo: 'IC58-023', nombre: 'MAQUINA PESADA' },
+  { codigo: 'IC58-024', nombre: 'MICROBUS DE 16 A 30 PASAJEROS' },
+  { codigo: 'IC58-025', nombre: 'MINIBUS DE 10 A 16 PASAJEROS' },
+  { codigo: 'IC58-026', nombre: 'MOTOCARGA' },
+  { codigo: 'IC58-027', nombre: 'MOTOCICLETA' },
+  { codigo: 'IC58-028', nombre: 'MOTOCULTORES' },
+  { codigo: 'IC58-029', nombre: 'REMOLQUE' },
+  { codigo: 'IC58-030', nombre: 'TRACTORES' },
+  { codigo: 'IC58-031', nombre: 'TRACTORES ORUGAS' },
+  { codigo: 'IC58-032', nombre: 'VOLTEO' },
+];
+
+export const findTipoVehiculo = (codigo: string) => TIPOS_VEHICULO.find((v) => v.codigo === codigo);
+
+/**
+ * The IC58 code for a vehicle type given as a code ("IC58-022"), its number ("22") or its name
+ * ("Jeep", accents and case ignored). Anything else comes back unchanged, so a value SIGA would
+ * reject stays visible instead of being replaced by a guess.
+ */
+export function tipoVehiculoSiga(valor: string): string {
+  const v = String(valor ?? '').trim();
+  if (!v) return '';
+  const codigo = v.toUpperCase().replace(/\s+/g, '');
+  if (findTipoVehiculo(codigo)) return codigo;
+  if (/^\d{1,3}$/.test(v)) return findTipoVehiculo(`IC58-${v.padStart(3, '0')}`)?.codigo ?? v;
+  const nombre = sinAcentos(v);
+  return TIPOS_VEHICULO.find((t) => sinAcentos(t.nombre) === nombre)?.codigo ?? v;
+}
+
+/** Display name of a vehicle type code; unknown values are shown as they are. */
+export const nombreTipoVehiculo = (codigo: string) => findTipoVehiculo(codigo)?.nombre ?? codigo;
+
+/**
  * The brokerage itself; default agente aduanal on every new expediente. SIGA reads the
  * declarant as a party code (RNC214130339198 in a DUA it accepted), so the agent needs its
  * real document: the internal code '1' used before made SIGA's import crash.
@@ -290,25 +356,6 @@ export const TASA_CAMBIO_DEFAULT = 65;
 
 /** ISO 3166-1 numeric code for the Dominican Republic (used as default nationality). */
 export const PAIS_RD = '214';
-
-export const DEFAULT_CHECKLIST_LABELS = [
-  'Documentos de importación recibidos',
-  'Factura comercial verificada',
-  'BL / Doc. Embarque recibido y revisado',
-  'Clasificación arancelaria asignada',
-  'Permisos y certificados verificados',
-  'Declaración aduanera generada',
-  'Pago de impuestos realizado',
-  'Despacho aduanal completado',
-];
-
-export const makeDefaultChecklist = () =>
-  DEFAULT_CHECKLIST_LABELS.map((label) => ({
-    id: crypto.randomUUID(),
-    label,
-    completed: false,
-    completedAt: null,
-  }));
 
 /** Staff who can be assigned to an expediente. */
 export const DIGITADORES = ['Ana García', 'Luis Pérez', 'María López', 'Carlos Ruiz'];

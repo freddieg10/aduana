@@ -15,7 +15,8 @@ import { aplicarPreliquidacion, editarTasa, estadoRenglon, tasasVigentes } from 
 import { reportePreliquidacion } from '../utils/preliquidacionReporte';
 import { fmtDateTime } from '../utils/date';
 import NumberField from './NumberField';
-import PreliquidacionPdfDialog from './PreliquidacionPdfDialog';
+import PdfPreviewDialog from './PdfPreviewDialog';
+import { generarPdfPreliquidacion } from '../utils/preliquidacionPdf';
 
 interface Props {
   value: ExpedienteFormData;
@@ -96,7 +97,8 @@ export default function PreliquidacionTab({ value, onChange }: Props) {
   const ejecutar = (restablecer: boolean) => {
     if (!arancel) return;
     const r = aplicarPreliquidacion(value, arancel, montos, new Date(), { restablecer });
-    onChange({ ...value, preliquidacion: r.preliquidacion, status: r.status });
+    // The status stays where it is: moving to Pre-liquidado is done by hand.
+    onChange({ ...value, preliquidacion: r.preliquidacion });
     setResultado({ cargados: Object.keys(r.preliquidacion.tasas).length, noEnArancel: r.noEnArancel.map((p) => p.codigoPartida || '—') });
     setConfirmarRestablecer(false);
   };
@@ -174,6 +176,7 @@ export default function PreliquidacionTab({ value, onChange }: Props) {
           <Alert severity={resultado.noEnArancel.length ? 'warning' : 'success'} sx={{ mt: 2 }} onClose={() => setResultado(null)}>
             {t('preliq.resultado', { count: resultado.cargados })}
             {resultado.noEnArancel.length > 0 && <> {t('preliq.resultadoNoEnArancel', { codigos: resultado.noEnArancel.join(', ') })}</>}
+            {' '}{t('preliq.estadoManualNota')}
             {' '}{t('preliq.guardar')}
           </Alert>
         )}
@@ -379,7 +382,14 @@ export default function PreliquidacionTab({ value, onChange }: Props) {
         </DialogActions>
       </Dialog>
 
-      {pdfAbierto && <PreliquidacionPdfDialog reporte={reporte} nombreArchivo={nombrePdf} onClose={() => setPdfAbierto(false)} />}
+      {pdfAbierto && (
+        <PdfPreviewDialog
+          titulo={t('preliq.vistaImpresion')}
+          nombreArchivo={nombrePdf}
+          generar={() => generarPdfPreliquidacion(reporte, (k, o) => t(k, o))}
+          onClose={() => setPdfAbierto(false)}
+        />
+      )}
     </Box>
   );
 }

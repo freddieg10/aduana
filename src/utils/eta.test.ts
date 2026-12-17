@@ -24,7 +24,7 @@ describe('etaRowClass', () => {
   });
 
   it('never highlights files at or past Presentado', () => {
-    for (const s of [ExpedienteStatus.Presentado, ExpedienteStatus.ProcesoVerificacion, ExpedienteStatus.Verificado, ExpedienteStatus.Despacho, ExpedienteStatus.Completo]) {
+    for (const s of [ExpedienteStatus.Presentado, ExpedienteStatus.EnVerificacion, ExpedienteStatus.Verificado, ExpedienteStatus.EnEsperaPagoImpuestos, ExpedienteStatus.Despacho, ExpedienteStatus.Completo]) {
       expect(etaRowClass(withEta('2020-01-01', s), now)).toBe('');
     }
   });

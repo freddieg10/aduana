@@ -46,25 +46,27 @@ A case-management tool for a Dominican Republic customs brokerage (agente aduana
 
 ## 3. Expediente lifecycle
 
-Statuses in order (`ExpedienteStatus`):
+Statuses in order (`ExpedienteStatus`, list supplied by Freddie on 2026-12-17):
 
 1. `registrado` — created
 2. `manifestado` — appears on carrier manifest
-3. `pendiente_info` — waiting on documents/info
-4. `pre_liquidado` — duties pre-calculated
-5. `presentado` — declaration filed with DGA
-6. `proceso_verificacion` — under DGA review
-7. `verificado` — DGA verified
-8. `despacho` — released / dispatching
-9. `completo` — done
+3. `pendiente_info` — Pendiente Información: waiting on documents/info
+4. `en_espera_aprobaciones` — waiting on permits/approvals
+5. `pre_liquidado` — duties pre-calculated
+6. `presentado` — declaration filed with DGA
+7. `en_verificacion` — under DGA review (was `proceso_verificacion`; store v11 renames it)
+8. `verificado` — DGA verified
+9. `en_espera_pago_impuestos` — waiting for the taxes to be paid
+10. `despacho` — released / dispatching
+11. `completo` — done
 
-Dashboard groups 1–4 as "Pendientes", 5–8 as "En Progreso", 9 as "Completados". The client portal shows the same order as a stepper.
+**Progress follows the status**: its position in the list, Registrado 0% to Completo 100% in 10% steps (`computeProgress` in `src/utils/estados.ts`). The checklist that used to drive it was removed on 2026-12-17.
 
-**ETA highlighting rule (list view, `etaRowClass`):** if status is *before* `presentado` (1–4), the row turns orange when ETA has passed and yellow when ETA is within 7 days. Statuses 5–9 are never highlighted.
+**From Presentado on, the file needs its No. Declaración** (Info. Adicional). The form disables those statuses while the number is blank, Guardar is blocked if a presented file loses its number, and the Excel import starts such a file as Registrado. The status is always set by hand: Preliquidar no longer moves it.
 
-**Checklist (8 fixed items, `DEFAULT_CHECKLIST_LABELS`):** documents received, invoice verified, BL reviewed, tariff classification, permits, declaration generated, taxes paid, dispatch complete. Progress % = completed / 8. Toggling items auto-bumps status (any → Verificado, all → Completo).
+Dashboard groups 1–5 as "Pendientes", 6–10 as "En Progreso", 11 as "Completados". The client portal shows the same order as a stepper.
 
-`TODO`: is the checklist meant to be per-tipo (import vs export differ)? Should status be strictly derived from checklist, or independent?
+**ETA highlighting rule (list view, `etaRowClass`):** if status is *before* `presentado` (1–5), the row turns orange when ETA has passed and yellow when ETA is within 7 days. Statuses 6–11 are never highlighted.
 
 ## 4. Roadmap ("Episode 2")
 
@@ -130,7 +132,7 @@ Source: product notes from Freddie, 2026-09-03 (SIGA screens + backlog). Done it
 - [x] **Tab Información adicional** — transportista (código, nombre, nacionalidad), medio de transporte, no. viaje/vuelo, no. manifiesto, cargo control, fecha de llegada real, notas. These also fill the DUA elements that used to be exported empty (`TransportCompanyCode`, `TransportNationality`, `TransportMethod`, `ManifestNo`, `CargoControlNo`, `EntryDate`, `VoyageNo`).
 - [x] **Tab VUCE** — flags the partidas whose HS chapter needs a permit and names the issuing body (`src/utils/vuce.ts`). This is a local rule table, not a SIRE integration: there is no public VUCE API, so a digitador still confirms in VUCE itself. Replace `REGLAS_VUCE` when an integration exists.
 - [x] **Validación productos no temporal** — driven by the DGA's own list of the 1,719 subpartidas that do not admit temporary products (`src/data/subpartidasNoTemporales.ts`, generated from *subpartidas-que-no-admiten-productos-temporales*, version 12, 15/08/2022). On those codes SIGA demands the número de artículo de producto, so the VUCE tab flags a line that is marked temporary **or** has no `codigoProducto`. The régimen plays no part; the earlier régimen 2/3/5 rule was a guess and has been removed.
-- [x] **Generación hoja de registro** — printable sheet built by `buildHojaRegistroHtml` and shown in an iframe with Imprimir / Descargar. It is our own layout: replace it when the brokerage's real template is available.
+- [x] **Generación hoja de registro** — our own layout (`hojaRegistro.ts`), a PDF since 2026-12-17 and without renglones. Replace it when the brokerage's real template is available.
 - [x] **Preliquidación** — tab on the expediente with a **Preliquidar** button. It loads the arancel, freezes gravamen / ISC / ITBIS per renglón on the expediente, lets the digitador correct any rate by hand, and shows the amounts and the total to pay (see §6, *Preliquidación*). The four worked examples of the DGA course reproduce to the cent, both in the tests and on screen. Exports show a note instead: they pay none of these taxes.
 
 ### Usuarios — done
@@ -201,6 +203,40 @@ and the field specs):
   separate from the internal observaciones.
 - [x] **One XML button**: "Exportar XML DGA SIGA" stays; "Exportar XML completo" and the lossless
   app XML behind it are gone.
+
+## 4e. Cambios pedidos el 2026-12-17 — done
+
+From Freddie's list, with *PLANILLA BASE.xlsx* attached:
+
+- [x] **Planilla Excel estandarizada.** The importer reads only the sheets RENGLONES (one row per
+  renglón; DOC. EMBARQUE groups rows into expedientes) and EXPEDIENTE (CAMPO / VALOR: IMPORTADOR,
+  PAIS PROCEDENCIA, ADMINISTRACION, FLETE, SEGURO, OTROS, PESO BRUTO). Other sheets are listed as not
+  read. The template is downloadable from Import/Export and from the renglones grid. The app builds
+  it (`planilla.ts`) instead of shipping the supplied file, because that file came out of an Excel
+  query table and carried the SQL Server connection string it was refreshed from (`User ID=sa`,
+  internal server name) plus author names. Same sheets, columns, order, widths and hidden columns;
+  the UNITARIO formula is not copied because the app derives the unit price anyway.
+  IMPORTADOR may hold the RNC or the name: a registered cliente fills the whole party.
+  FACTURA is the line's invoice (Factura_DVA in the source table), so it fills `facturaDva`; the
+  declaration's CommercialInvoiceNo stays empty, as in the DUA SIGA accepted.
+  *Decision taken without asking:* a CSV (one unnamed sheet) is read as RENGLONES, so the 2026-11-06
+  UTF-8 CSV fix keeps working.
+- [x] **Tipos de vehículo IC58** (table in §6): the renglón eye dialog offers a dropdown, renglones
+  store the code, the XML sends it, imports map names/numbers to it, and the SIGA check flags
+  anything else. Store v11 converts stored names.
+- [x] **Remark estándar en Configuración**: new expedientes and Excel imports take it; each
+  expediente keeps its own copy and can go back to the configured one with a link.
+- [x] **Tipo de despacho obligatorio**, GENERAL by default (new, imported, and blank stored records).
+- [x] **Filas por página** of the expedientes list saved per user in the browser; default 25.
+- [x] **Hoja de registro** without renglones, as a PDF (preview, print, download).
+- [x] **Info. Adicional**: fecha de recepción de documentos and fecha de declaración next to the
+  No. Declaración. The fecha de declaración also becomes the DUA's DeclarationDate and the
+  preliquidación report's "Fecha declaración" when set.
+- [x] **No. Declaración required from Presentado on**; **Preliquidar does not change the status**.
+- [x] **Lista de Verificación removed**; progress by status; **new status list** (§3).
+
+Open: the fecha de declaración is effectively a filing date, which is what Art. 52 lacked to judge
+files already presented (§4b). Not wired in: it needs Freddie to confirm the two dates mean the same.
 
 ## 5. Known technical debt
 
@@ -402,7 +438,8 @@ loaded without errors, where it departs from a literal reading of the XSD or the
 - A product without a registered code is declared temporary (`TempProductYN` true) with its line
   number as `ProductCode`. Unknown brand/model: code `0`, name `NA`. `ProductYear` and `VehicleCC`
   are smallint: `0`, never empty. Unknown dates: `1900-01-01T12:00:00`. `DeclarationDate` is the
-  date at midnight.
+  date at midnight: the Info. Adicional fecha de declaración when recorded, otherwise the day the
+  XML is built.
 - Each product ends with a `Remark` repeating its description; the published XSD does not list it.
 - `FormNo` carries the **No. Declaración** (SIGA's field spec calls it "ImDeclarationNo — número de
   la declaración"). It used to carry the ID secuencia, which Freddie declared obsolete; files that
@@ -411,6 +448,27 @@ loaded without errors, where it departs from a literal reading of the XSD or the
 - Left empty because the app has labels, not SIGA codes: `TransportMethod`, and
   `TransportCompanyCode` unless a carrier code was entered. `BrokerEmployeeCode` and
   `BrokerCompanyCode` are empty in the accepted DUA and stay empty.
+
+**Vehicle types** (`VehicleType`, table IC58, supplied 2026-12-17). There is no IC58-006 or
+IC58-007 in the list; they are not invented.
+
+| Código | Tipo | Código | Tipo |
+|---|---|---|---|
+| IC58-001 | AMBULANCIA | IC58-018 | DEMÁS MAQUINARIAS AGRÍCOLAS |
+| IC58-002 | AUTOBUS MAS DE 30 PASAJEROS | IC58-019 | FRIGORIFICOS |
+| IC58-003 | AUTOBUS PRIVADO | IC58-020 | FUNEBRE |
+| IC58-004 | AUTOBUS PUB. INTERURB. | IC58-021 | HORMIGONEROS |
+| IC58-005 | AUTOBUS PUB. URBANO | IC58-022 | JEEP |
+| IC58-008 | AUTOMOVIL PRIVADO | IC58-023 | MAQUINA PESADA |
+| IC58-009 | AUTOMOVIL TURISTICO | IC58-024 | MICROBUS DE 16 A 30 PASAJEROS |
+| IC58-010 | CAMION BOMBEROS | IC58-025 | MINIBUS DE 10 A 16 PASAJEROS |
+| IC58-011 | CAMION CISTERNAS | IC58-026 | MOTOCARGA |
+| IC58-012 | CAMION GRUA | IC58-027 | MOTOCICLETA |
+| IC58-013 | CAMIONETA | IC58-028 | MOTOCULTORES |
+| IC58-014 | CARGA | IC58-029 | REMOLQUE |
+| IC58-015 | CARRITOS DE GOLF | IC58-030 | TRACTORES |
+| IC58-016 | COMPACTADORES DE BASURA | IC58-031 | TRACTORES ORUGAS |
+| IC58-017 | DEMAS CAMIONES | IC58-032 | VOLTEO |
 
 **SIGA unit codes** (`tabla-codigos-unidades-marzo-2018.xlsx`): 1 Unidades, 2 Gramos, 3 Kilogramos,
 4 Metros, 5 Par (32 also says Par), 6 Metros cúbicos, 7 Quintales, 8 Metros cuadrados, 9 Toneladas
@@ -433,7 +491,7 @@ Suplidores were left on their own `codigo` + `tid`; only the importer side was s
 
 **Mock logins:** admin@aduana.com / admin123, agente@aduana.com / agente123, cliente@aduana.com / cliente123 (client bound to importer 8115, BRAVO S A).
 
-**Excel import:** headers are matched after normalisation (lowercase, accents/spaces/punctuation removed), so "País de Procedencia", "PAIS PROCEDENCIA" and `paisProcedencia` all work. Rows sharing a Referencia (or No. Declaración) become one expediente; each row is one renglón; suplidor/documento/contenedor columns are collected across the group and de-duplicated. A "Notas"/"Observaciones" column becomes observations. All sheets are read.
+**Excel import:** only the planilla's RENGLONES and EXPEDIENTE sheets are read (§4e). Headers and campos are matched after normalisation (lowercase, accents/spaces/punctuation removed), so "País de Procedencia", "PAIS PROCEDENCIA" and `paisProcedencia` all work. Rows sharing a DOC. EMBARQUE become one expediente; each row is one renglón; the EXPEDIENTE values apply to every expediente of the file; suplidor/documento/contenedor columns are collected across the group and de-duplicated. A "Notas"/"Observaciones" column becomes observations.
 
 `TODO`: attach a sample real input Excel to the repo (e.g. `docs/samples/`).
 
@@ -492,3 +550,8 @@ Suplidores were left on their own `codigo` + `tid`; only the importer side was s
 | 2026-11-06 | Column reordering built on the free DataGrid, with order and widths in localStorage | Reordering is a DataGrid Pro feature; the preference is per browser like the theme, not session data |
 | 2026-11-06 | Bare dates parsed as local days (`aFecha`), day counts by calendar | `new Date('YYYY-MM-DD')` is UTC midnight: one day early in Santo Domingo, which Freddie reported on the ETA |
 | 2026-11-06 | FormNo from No. Declaración | ID secuencia declared obsolete; the field spec names the element the declaration number. To confirm with a real upload |
+| 2026-12-17 | Excel import reads only RENGLONES and EXPEDIENTE; the planilla base is generated by the app | Freddie standardised the format. The supplied workbook embedded an SQL Server connection string with the `sa` login, which must not be served from GitHub Pages |
+| 2026-12-17 | Checklist removed; progress is the status position | Freddie: progress follows the selected status. Eleven statuses give exact 10% steps |
+| 2026-12-17 | Status rules (number from Presentado on, required tipo de despacho) enforced in the form and the import, not in the store | The store silently rewriting a status would surprise the user; the pages show why Guardar is disabled |
+| 2026-12-17 | Rows per page kept per user id in localStorage, outside the session-scoped stores | A display preference must survive logout, and Freddie asked for it per user |
+| 2026-12-17 | One `PdfPreviewDialog` for the preliquidación and the hoja de registro | Same preview/print/download behaviour; the hoja moved from HTML to PDF |

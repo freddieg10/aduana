@@ -2,19 +2,11 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { ExpedienteStatus } from '../types';
 import type { Expediente, InformacionAdicional, Observacion, Partida } from '../types';
-import { ADMINISTRACIONES, AGENTE_ADUANAL_DEFAULT, DEFAULT_CHECKLIST_LABELS, REMARK_ESTANDAR, DIGITADORES, GESTORES, PAIS_RD, TIPO_DESPACHO_LEGACY } from '../data/catalogos';
+import { ADMINISTRACIONES, AGENTE_ADUANAL_DEFAULT, REMARK_ESTANDAR, DIGITADORES, GESTORES, PAIS_RD, TIPO_DESPACHO_DEFAULT, TIPO_DESPACHO_LEGACY } from '../data/catalogos';
 import { parseLegacyNotes, makeObservacion } from '../utils/observaciones';
 import { migratePartida } from '../utils/partida';
 import { conValoresCalculados } from '../utils/valores';
-
-function makeChecklist(completedCount: number) {
-  return DEFAULT_CHECKLIST_LABELS.map((label, i) => ({
-    id: `chk-${i + 1}-${crypto.randomUUID().slice(0, 4)}`,
-    label,
-    completed: i < completedCount,
-    completedAt: i < completedCount ? '2026-04-0' + (i + 1) + 'T10:00:00Z' : null,
-  }));
-}
+import { ESTADO_LEGACY } from '../utils/estados';
 
 /** Seed tariff lines list only the interesting fields; the rest come from the defaults. */
 const sp = (p: Partial<Partida> & Pick<Partida, 'id'>): Partida =>
@@ -25,6 +17,7 @@ const obs = (fecha: string, usuario: string, texto: string, publica = false): Ob
 });
 
 export const emptyInformacionAdicional = (): InformacionAdicional => ({
+  fechaRecepcionDocumentos: '', fechaDeclaracion: '',
   transportistaCodigo: '', transportistaNombre: '', transporteNacionalidad: '', medioTransporte: '',
   noViaje: '', manifiestoNo: '', cargoControlNo: '', fechaLlegadaReal: '', notasHojaRegistro: '',
 });
@@ -34,7 +27,7 @@ const infoAd = (p: Partial<InformacionAdicional>): InformacionAdicional => ({ ..
 
 const SEED_RAW: Expediente[] = [
   {
-    id: '1', reference: 'FALTA BL FAC 4600527', tipoExpediente: 'importacion', status: ExpedienteStatus.Presentado, checklist: makeChecklist(5),
+    id: '1', reference: 'FALTA BL FAC 4600527', tipoExpediente: 'importacion', status: ExpedienteStatus.Presentado,
     declaracion: {
       idSecuencia: '4721', eta: '2026-02-25', tipoDespacho: 'NO MANIFIESTO',
       administracionCodigo: '10030', administracionNombre: 'ADMINISTRACION HAINA ORIENTAL',
@@ -70,7 +63,7 @@ const SEED_RAW: Expediente[] = [
     createdAt: '2026-02-20T08:00:00Z', updatedAt: '2026-04-05T14:30:00Z',
   },
   {
-    id: '2', reference: 'DEC-2026-002', tipoExpediente: 'importacion', status: ExpedienteStatus.Registrado, checklist: makeChecklist(1),
+    id: '2', reference: 'DEC-2026-002', tipoExpediente: 'importacion', status: ExpedienteStatus.Registrado,
     declaracion: {
       idSecuencia: '4722', eta: '2026-04-25', tipoDespacho: 'GENERAL',
       administracionCodigo: '10070', administracionNombre: 'ADMINISTRACION PUERTO PLATA',
@@ -98,7 +91,7 @@ const SEED_RAW: Expediente[] = [
     observaciones: [], assignedUserId: '2', createdAt: '2026-04-01T09:00:00Z', updatedAt: '2026-04-01T09:00:00Z',
   },
   {
-    id: '3', reference: 'DEC-2026-003', tipoExpediente: 'importacion', status: ExpedienteStatus.Completo, checklist: makeChecklist(8),
+    id: '3', reference: 'DEC-2026-003', tipoExpediente: 'importacion', status: ExpedienteStatus.Completo,
     declaracion: {
       idSecuencia: '4700', eta: '2026-03-15', tipoDespacho: 'GENERAL',
       administracionCodigo: '10010', administracionNombre: 'ADMINISTRACION SANTO DOMINGO',
@@ -128,7 +121,7 @@ const SEED_RAW: Expediente[] = [
     assignedUserId: '2', createdAt: '2026-02-15T10:00:00Z', updatedAt: '2026-03-20T16:00:00Z',
   },
   {
-    id: '4', reference: 'DEC-2026-004', tipoExpediente: 'importacion', status: ExpedienteStatus.PendienteInfo, checklist: makeChecklist(3),
+    id: '4', reference: 'DEC-2026-004', tipoExpediente: 'importacion', status: ExpedienteStatus.PendienteInfo,
     declaracion: {
       idSecuencia: '4730', eta: '2026-04-08', tipoDespacho: 'NO MANIFIESTO',
       administracionCodigo: '10030', administracionNombre: 'ADMINISTRACION HAINA ORIENTAL',
@@ -157,7 +150,7 @@ const SEED_RAW: Expediente[] = [
     assignedUserId: '2', createdAt: '2026-03-28T11:00:00Z', updatedAt: '2026-04-08T08:00:00Z',
   },
   {
-    id: '5', reference: 'DEC-2026-005', tipoExpediente: 'importacion', status: ExpedienteStatus.ProcesoVerificacion, checklist: makeChecklist(6),
+    id: '5', reference: 'DEC-2026-005', tipoExpediente: 'importacion', status: ExpedienteStatus.EnVerificacion,
     declaracion: {
       idSecuencia: '4740', eta: '2026-04-18', tipoDespacho: 'GENERAL',
       administracionCodigo: '10150', administracionNombre: 'ADMINISTRACION PUERTO MULTIMODAL CAUCEDO',
@@ -187,7 +180,7 @@ const SEED_RAW: Expediente[] = [
     assignedUserId: '2', createdAt: '2026-04-02T07:00:00Z', updatedAt: '2026-04-09T12:00:00Z',
   },
   {
-    id: '6', reference: 'DEC-2026-006', tipoExpediente: 'importacion', status: ExpedienteStatus.Manifestado, checklist: makeChecklist(0),
+    id: '6', reference: 'DEC-2026-006', tipoExpediente: 'importacion', status: ExpedienteStatus.Manifestado,
     declaracion: {
       idSecuencia: '4750', eta: '2026-05-01', tipoDespacho: 'GENERAL',
       administracionCodigo: '10070', administracionNombre: 'ADMINISTRACION PUERTO PLATA',
@@ -220,7 +213,7 @@ const SEED_RAW: Expediente[] = [
 /** FOB and CIF of the seeds follow their renglones, like every stored expediente. */
 const SEED_DATA: Expediente[] = SEED_RAW.map(conValoresCalculados);
 
-export { computeProgress } from '../utils/progress';
+export { computeProgress } from '../utils/estados';
 
 export type NewExpediente = Omit<Expediente, 'id' | 'createdAt' | 'updatedAt'>;
 
@@ -231,7 +224,6 @@ interface ExpedientesState {
   create: (data: NewExpediente) => Expediente;
   update: (id: string, data: Partial<Expediente>) => void;
   remove: (id: string) => void;
-  toggleChecklistItem: (expedienteId: string, itemId: string) => void;
   bulkAdd: (items: NewExpediente[]) => void;
   addObservacion: (expedienteId: string, usuario: string, texto: string, publica?: boolean) => void;
   updateObservacion: (expedienteId: string, obsId: string, texto: string) => void;
@@ -259,6 +251,10 @@ const ADMIN_BY_NAME = new Map(ADMINISTRACIONES.map((a) => [normName(a.nombre), a
  *           the brokerage's agente aduanal got its RNC in place of the internal code '1'.
  * v10:      FOB and CIF became derived (sum of renglones; FOB + seguro + flete + otros), and the
  *           declaration gained `observacionSiga`, defaulting to the standard sentence the DUA used.
+ * v11:      the checklist was removed (progress follows the status), the status list was redone
+ *           (proceso_verificacion -> en_verificacion), tipo de despacho became required with
+ *           GENERAL as default, vehicle types became IC58 codes (in migratePartida), and
+ *           informacionAdicional gained the document-reception and declaration dates.
  */
 const IMPORTADOR_CODIGO_LEGACY: Record<string, string> = {
   '8115': '101-00001-1',
@@ -284,15 +280,18 @@ const toRnc = (parte: { codigo: string; nombre: string } | undefined) =>
     : parte;
 
 export function migrateExpediente(raw: Record<string, unknown>): Expediente {
-  const e = raw as unknown as Expediente & { notes?: string };
+  const e = raw as unknown as Expediente & { notes?: string; checklist?: unknown };
   const observaciones = Array.isArray(e.observaciones) ? e.observaciones : parseLegacyNotes(e.notes);
-  const upgraded: Expediente & { notes?: string } = {
+  const upgraded: Expediente & { notes?: string; checklist?: unknown } = {
     ...e,
     observaciones,
     digitador: e.digitador ?? '',
     gestor: e.gestor ?? '',
   };
   delete upgraded.notes;
+  delete upgraded.checklist;
+  const estado = ESTADO_LEGACY[String(upgraded.status)];
+  if (estado) upgraded.status = estado;
 
   const d = upgraded.declaracion;
   if (d) {
@@ -301,6 +300,8 @@ export function migrateExpediente(raw: Record<string, unknown>): Expediente {
     if (realAdmin && realAdmin !== d.administracionCodigo) patch.administracionCodigo = realAdmin;
     const realDespacho = TIPO_DESPACHO_LEGACY[String(d.tipoDespacho ?? '').trim().toUpperCase()];
     if (realDespacho) patch.tipoDespacho = realDespacho;
+    // Required since v11, GENERAL being the default.
+    else if (!String(d.tipoDespacho ?? '').trim()) patch.tipoDespacho = TIPO_DESPACHO_DEFAULT;
     if (Object.keys(patch).length) upgraded.declaracion = { ...d, ...patch };
   }
 
@@ -366,24 +367,6 @@ export const useExpedientesStore = create<ExpedientesState>()(
         set((s) => ({ expedientes: s.expedientes.filter((e) => e.id !== id) }));
       },
 
-      toggleChecklistItem: (expedienteId, itemId) => {
-        set((s) => ({
-          expedientes: s.expedientes.map((e) => {
-            if (e.id !== expedienteId) return e;
-            const checklist = e.checklist.map((c) =>
-              c.id === itemId
-                ? { ...c, completed: !c.completed, completedAt: !c.completed ? new Date().toISOString() : null }
-                : c,
-            );
-            const completedCount = checklist.filter((c) => c.completed).length;
-            let status: ExpedienteStatus = e.status;
-            if (completedCount === checklist.length) status = ExpedienteStatus.Completo;
-            else if (completedCount > 0) status = ExpedienteStatus.Verificado;
-            return { ...e, checklist, status, updatedAt: new Date().toISOString() };
-          }),
-        }));
-      },
-
       bulkAdd: (items) => {
         const now = new Date().toISOString();
         const newExps = items.map((data) => conValoresCalculados({ ...data, id: crypto.randomUUID(), createdAt: now, updatedAt: now }));
@@ -435,7 +418,7 @@ export const useExpedientesStore = create<ExpedientesState>()(
     }),
     {
       name: 'aduana-expedientes',
-      version: 10,
+      version: 11,
       partialize: (s) => ({ expedientes: s.expedientes }),
       migrate: (persisted) => {
         const state = persisted as { expedientes?: Record<string, unknown>[] };

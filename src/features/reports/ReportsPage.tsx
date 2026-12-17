@@ -22,7 +22,19 @@ import {
 } from '../../utils/reportes';
 import { downloadTextFile } from '../../utils/xml';
 
-const COLORS = ['#bdbdbd', '#ef9a9a', '#ffe082', '#ffcc80', '#c5e1a5', '#a5d6a7', '#80cbc4', '#26a69a', '#2e7d32'];
+const COLORS: Record<ExpedienteStatus, string> = {
+  [ExpedienteStatus.Registrado]: '#bdbdbd',
+  [ExpedienteStatus.Manifestado]: '#ef9a9a',
+  [ExpedienteStatus.PendienteInfo]: '#ffe082',
+  [ExpedienteStatus.EnEsperaAprobaciones]: '#ffd54f',
+  [ExpedienteStatus.PreLiquidado]: '#ffcc80',
+  [ExpedienteStatus.Presentado]: '#c5e1a5',
+  [ExpedienteStatus.EnVerificacion]: '#a5d6a7',
+  [ExpedienteStatus.Verificado]: '#80cbc4',
+  [ExpedienteStatus.EnEsperaPagoImpuestos]: '#4db6ac',
+  [ExpedienteStatus.Despacho]: '#26a69a',
+  [ExpedienteStatus.Completo]: '#2e7d32',
+};
 const money = (n: number) => `$${n.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
 
 const gridSx = {
@@ -140,8 +152,8 @@ export default function ReportsPage() {
     [llegadosList, diasArt52],
   );
 
-  const statusData = useMemo(() => Object.values(ExpedienteStatus).map((s, i) => ({
-    name: t(`status.${s}`), value: expedientes.filter((e) => e.status === s).length, fill: COLORS[i],
+  const statusData = useMemo(() => Object.values(ExpedienteStatus).map((s) => ({
+    name: t(`status.${s}`), value: expedientes.filter((e) => e.status === s).length, fill: COLORS[s],
   })), [expedientes, t]);
 
   if (tabsDisponibles.length === 0) return <Alert severity="warning">{t('reports.sinAcceso')}</Alert>;

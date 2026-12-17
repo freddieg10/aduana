@@ -19,21 +19,15 @@ import { MEDIOS_TRANSPORTE } from '../data/catalogos';
 import RenglonesGrid from './RenglonesGrid';
 import NumberField from './NumberField';
 import { conValoresCalculados } from '../utils/valores';
+import { requiereNoDeclaracion } from '../utils/estados';
 import PreliquidacionTab from './PreliquidacionTab';
 import { COUNTRIES, findCountryByCode } from '../data/countries';
 import { PUERTOS_RD } from '../data/puertos';
 import { useRelacionadosStore } from '../store/relacionadosStore';
 
-export interface ExtraTab {
-  label: string;
-  content: React.ReactNode;
-}
-
 interface Props {
   value: ExpedienteFormData;
   onChange: (next: ExpedienteFormData) => void;
-  /** Tabs appended after Preliquidación (the detail page adds the checklist here). */
-  extraTabs?: ExtraTab[];
 }
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
@@ -56,7 +50,7 @@ const withCurrent = (options: string[], current: string) =>
  * The tabbed expediente editor shared by the create and detail pages. Fully controlled:
  * the parent owns the ExpedienteFormData and persists it on save.
  */
-export default function ExpedienteForm({ value, onChange, extraTabs = [] }: Props) {
+export default function ExpedienteForm({ value, onChange }: Props) {
   const { t } = useTranslation();
   const clientes = useRelacionadosStore((s) => s.clientes);
   const suplidoresMaestro = useRelacionadosStore((s) => s.suplidores);
@@ -64,6 +58,7 @@ export default function ExpedienteForm({ value, onChange, extraTabs = [] }: Prop
   const digitadores = useSettingsStore((s) => s.digitadores);
   const gestores = useSettingsStore((s) => s.gestores);
   const tasaUsd = useSettingsStore((s) => s.tasaUsd);
+  const remarkSiga = useSettingsStore((s) => s.remarkSiga);
 
   const [tab, setTab] = useState(0);
   const [consignatarioEdited, setConsignatarioEdited] = useState(
@@ -104,6 +99,10 @@ export default function ExpedienteForm({ value, onChange, extraTabs = [] }: Prop
   const regimenOptions = value.regimenAduanero.codigo && !regimenBase.some((r) => r.codigo === value.regimenAduanero.codigo)
     ? [{ codigo: value.regimenAduanero.codigo, nombre: value.regimenAduanero.nombre || value.regimenAduanero.codigo }, ...regimenBase]
     : regimenBase;
+  /* From Presentado on a file needs its declaration number, which lives in Info. Adicional. */
+  const sinNoDeclaracion = !d.noDeclaracion.trim();
+  const faltaNoDeclaracion = sinNoDeclaracion && requiereNoDeclaracion(value.status);
+
   const adminLabel = (a: { codigo: string; nombre: string; verificado: boolean }) =>
     a.verificado ? `${a.nombre} (${a.codigo})` : `${a.nombre} (${a.codigo} · ${t('detail.codigoProvisional')})`;
 
@@ -117,7 +116,6 @@ export default function ExpedienteForm({ value, onChange, extraTabs = [] }: Prop
           <Tab label={t('detail.tabInfoAdicional')} />
           <Tab label={t('detail.tabVuce')} />
           <Tab label={t('preliq.titulo')} />
-          {extraTabs.map((x) => <Tab key={x.label} label={x.label} />)}
         </Tabs>
       </Box>
 
@@ -131,7 +129,11 @@ export default function ExpedienteForm({ value, onChange, extraTabs = [] }: Prop
               <TextField fullWidth type="date" label="ETA" value={d.eta} onChange={(e) => setDecl({ eta: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
             </Grid>
             <Grid size={{ xs: 12, sm: 4 }}>
-              <TextField select fullWidth label={t('detail.tipoDespacho')} value={d.tipoDespacho} onChange={(e) => setDecl({ tipoDespacho: e.target.value })}>
+              <TextField
+                select fullWidth required label={t('detail.tipoDespacho')} value={d.tipoDespacho}
+                onChange={(e) => setDecl({ tipoDespacho: e.target.value })}
+                error={!d.tipoDespacho.trim()} helperText={!d.tipoDespacho.trim() ? t('validacion.tipoDespacho') : undefined}
+              >
                 {withCurrent(TIPOS_DESPACHO_LABELS, d.tipoDespacho).map((td) => <MenuItem key={td} value={td}>{td}</MenuItem>)}
               </TextField>
             </Grid>
@@ -185,7 +187,14 @@ export default function ExpedienteForm({ value, onChange, extraTabs = [] }: Prop
               <TextField
                 fullWidth multiline minRows={2} label={t('detail.observacionSiga')}
                 value={d.observacionSiga} onChange={(e) => setDecl({ observacionSiga: e.target.value })}
-                helperText={t('detail.observacionSigaHint', { n: d.observacionSiga.length })}
+                helperText={<>
+                  {t('detail.observacionSigaHint', { n: d.observacionSiga.length })}
+                  {d.observacionSiga !== remarkSiga && <>{' '}
+                    <Link component="button" type="button" variant="caption" onClick={() => setDecl({ observacionSiga: remarkSiga })}>
+                      {t('detail.usarRemarkConfiguracion')}
+                    </Link>
+                  </>}
+                </>}
                 slotProps={{ htmlInput: { maxLength: 1000 } }}
               />
             </Grid>
@@ -198,8 +207,17 @@ export default function ExpedienteForm({ value, onChange, extraTabs = [] }: Prop
               <TextField fullWidth multiline rows={3} label={t('expediente.descripcion')} value={value.reference} onChange={(e) => patch({ reference: e.target.value })} helperText={t('detail.referenceHint')} />
             </Grid>
             <Grid size={{ xs: 12, sm: 4 }}>
-              <TextField select fullWidth label={t('expediente.status')} value={value.status} onChange={(e) => patch({ status: e.target.value as ExpedienteStatus })}>
-                {Object.values(ExpedienteStatus).map((s) => <MenuItem key={s} value={s}>{t(`status.${s}`)}</MenuItem>)}
+              <TextField
+                select fullWidth label={t('expediente.status')} value={value.status}
+                onChange={(e) => patch({ status: e.target.value as ExpedienteStatus })}
+                error={faltaNoDeclaracion}
+                helperText={faltaNoDeclaracion ? t('validacion.noDeclaracion') : sinNoDeclaracion ? t('detail.estadoRequiereNoDeclaracion') : undefined}
+              >
+                {Object.values(ExpedienteStatus).map((s) => (
+                  <MenuItem key={s} value={s} disabled={sinNoDeclaracion && requiereNoDeclaracion(s) && s !== value.status}>
+                    {t(`status.${s}`)}
+                  </MenuItem>
+                ))}
               </TextField>
             </Grid>
             <Grid size={{ xs: 12, sm: 4 }}>
@@ -502,9 +520,18 @@ export default function ExpedienteForm({ value, onChange, extraTabs = [] }: Prop
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>{t('detail.infoAdicionalHint')}</Typography>
           <Grid container spacing={2}>
             <Grid size={{ xs: 12, sm: 4 }}>
-              <TextField fullWidth label={t('detail.noDeclaracion')} value={d.noDeclaracion} onChange={(e) => setDecl({ noDeclaracion: e.target.value })} helperText={t('detail.noDeclaracionHint')} />
+              <TextField
+                fullWidth label={t('detail.noDeclaracion')} value={d.noDeclaracion} onChange={(e) => setDecl({ noDeclaracion: e.target.value })}
+                required={requiereNoDeclaracion(value.status)} error={faltaNoDeclaracion}
+                helperText={faltaNoDeclaracion ? t('validacion.noDeclaracion') : t('detail.noDeclaracionHint')}
+              />
             </Grid>
-            <Grid size={{ xs: 12, sm: 8 }} />
+            <Grid size={{ xs: 12, sm: 4 }}>
+              <TextField fullWidth type="date" label={t('detail.fechaDeclaracion')} value={ia.fechaDeclaracion} onChange={(e) => setIa({ fechaDeclaracion: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} helperText={t('detail.fechaDeclaracionHint')} />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 4 }}>
+              <TextField fullWidth type="date" label={t('detail.fechaRecepcionDocumentos')} value={ia.fechaRecepcionDocumentos} onChange={(e) => setIa({ fechaRecepcionDocumentos: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
+            </Grid>
             <Grid size={{ xs: 12, sm: 4 }}><TextField fullWidth label={t('detail.transportistaCodigo')} value={ia.transportistaCodigo} onChange={(e) => setIa({ transportistaCodigo: e.target.value })} /></Grid>
             <Grid size={{ xs: 12, sm: 8 }}><TextField fullWidth label={t('detail.transportistaNombre')} value={ia.transportistaNombre} onChange={(e) => setIa({ transportistaNombre: e.target.value })} /></Grid>
             <Grid size={{ xs: 12, sm: 5 }}>
@@ -593,8 +620,6 @@ export default function ExpedienteForm({ value, onChange, extraTabs = [] }: Prop
 
       {/* TAB 5 — PRELIQUIDACIÓN (mounted only while open: it lazy-loads the arancel) */}
       {tab === 5 && <PreliquidacionTab value={value} onChange={onChange} />}
-
-      {extraTabs.map((x, i) => (tab === 6 + i ? <Box key={x.label}>{x.content}</Box> : null))}
 
     </Box>
   );

@@ -79,6 +79,10 @@ const hoySiga = (now: Date) => {
   return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}T00:00:00`;
 };
 
+/** The Fecha de declaración recorded in Info. Adicional, or today when there is none. */
+const fechaDeclaracionSiga = (e: Expediente, now: Date) =>
+  /^\d{4}-\d{2}-\d{2}/.test(e.informacionAdicional.fechaDeclaracion ?? '') ? fechaSiga(e.informacionAdicional.fechaDeclaracion) : hoySiga(now);
+
 const bool = (b: boolean) => (b ? 'true' : 'false');
 const countryCode = (name: string) => findCountryByName(name)?.codigo ?? '';
 const portCode = (value: string) => findPuerto(value)?.codigo ?? value;
@@ -151,7 +155,7 @@ function impDeclaration(e: Expediente, now: Date): string {
   const containers = e.contenedores.map((c) => el('ImpDeclarationContainer', {}, contenedor(c, D + 2), D + 1));
 
   return el('ImpDeclaration', { xmlns: '' }, [
-    el('DeclarationDate', {}, hoySiga(now), D),
+    el('DeclarationDate', {}, fechaDeclaracionSiga(e, now), D),
     el('ClearanceType', {}, tipoDespachoCodigo(d.tipoDespacho), D),
     el('AreaCode', {}, d.administracionCodigo, D),
     el('FormNo', {}, numeroFormulario(d), D),
@@ -204,7 +208,7 @@ function expDeclaration(e: Expediente, now: Date): string {
   const containers = e.contenedores.map((c) => el('ExpDeclarationContainer', {}, contenedor(c, D + 2), D + 1));
 
   return el('ExpDeclaration', { xmlns: '' }, [
-    el('DeclarationDate', {}, hoySiga(now), D),
+    el('DeclarationDate', {}, fechaDeclaracionSiga(e, now), D),
     el('ClearanceType', {}, tipoDespachoCodigo(d.tipoDespacho), D),
     el('AreaCode', {}, d.administracionCodigo, D),
     el('FormNo', {}, numeroFormulario(d), D),

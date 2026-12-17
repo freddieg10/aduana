@@ -54,7 +54,7 @@ describe('importing countries from Excel and CSV', () => {
   it('a CSV with BOM and a real xlsx read the same', () => {
     expect(parsePartidas(csv('Partida,País de Origen\n4818.30.00,México\n', true)).partidas[0].paisOrigen).toBe('MÉXICO');
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Partida', 'País de Origen'], ['4818.30.00', 'Japon']]), 'R');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Partida', 'País de Origen'], ['4818.30.00', 'Japon']]), 'RENGLONES');
     const xlsx = new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer);
     expect(parsePartidas(xlsx).partidas[0].paisOrigen).toBe('JAPÓN');
   });

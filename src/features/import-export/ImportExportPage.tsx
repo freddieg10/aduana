@@ -4,13 +4,15 @@ import {
   Alert, Box, Button, Card, CardContent, Chip, Divider, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, Typography, Paper, Stack,
 } from '@mui/material';
-import { Upload, Download, Description } from '@mui/icons-material';
+import { Upload, Download, Description, TableView } from '@mui/icons-material';
 import { DataGrid, type GridColDef, type GridRowSelectionModel } from '@mui/x-data-grid';
 import { useExpedientesStore } from '../../store/expedientesStore';
 import type { Expediente } from '../../types';
 import { parseWorkbook, rowsToExpedientes, readFileAsArrayBuffer, type ParsedWorkbook } from '../../utils/excel';
 import { buildSigaXmlFiles, downloadTextFile } from '../../utils/xml';
+import { descargarPlanillaBase, HOJA_EXPEDIENTE, HOJA_RENGLONES } from '../../utils/planilla';
 import { useSettingsStore } from '../../store/settingsStore';
+import { useRelacionadosStore } from '../../store/relacionadosStore';
 import { validarSiga, type ProblemaSiga } from '../../utils/sigaValidacion';
 
 const PREVIEW_ROWS = 20;
@@ -38,6 +40,12 @@ export default function ImportExportPage() {
     try {
       const buf = await readFileAsArrayBuffer(file);
       const result = parseWorkbook(buf);
+      // Only the planilla's RENGLONES and EXPEDIENTE sheets are read; without RENGLONES there is nothing to import.
+      if (result.hojasFaltantes.includes(HOJA_RENGLONES)) {
+        setImportError(t('importExport.sinHojaRenglones', { hojas: result.hojasIgnoradas.join(', ') || '—' }));
+        setParsed(null);
+        return;
+      }
       if (result.rows.length === 0) {
         setImportError(t('importExport.noRows'));
         setParsed(null);
@@ -51,8 +59,14 @@ export default function ImportExportPage() {
   };
 
   const tasaUsd = useSettingsStore((s) => s.tasaUsd);
-  /* A sheet without an exchange-rate column takes the rate set in Configuración. */
-  const pendingExpedientes = useMemo(() => (parsed ? rowsToExpedientes(parsed.rows, { tasaCambio: tasaUsd }) : []), [parsed, tasaUsd]);
+  const remarkSiga = useSettingsStore((s) => s.remarkSiga);
+  const clientes = useRelacionadosStore((s) => s.clientes);
+  /* What the sheet leaves out comes from Configuración (tasa, Observación SIGA) and Relacionados (the importador). */
+  const pendingExpedientes = useMemo(
+    () => (parsed ? rowsToExpedientes(parsed.rows, { cabecera: parsed.cabecera, tasaCambio: tasaUsd, observacionSiga: remarkSiga, clientes }) : []),
+    [parsed, tasaUsd, remarkSiga, clientes],
+  );
+  const sinDocEmbarque = pendingExpedientes.filter((e) => !e.declaracion.docEmbarque.trim()).length;
 
   const confirmImport = () => {
     if (!parsed) return;
@@ -90,6 +104,7 @@ export default function ImportExportPage() {
       case 'partida': return t('importExport.siga_partida', { renglon: p.renglon, valor: p.valor });
       case 'unidad': return t('importExport.siga_unidad', { renglon: p.renglon, valor: p.valor });
       case 'cantidad': return t('importExport.siga_cantidad', { renglon: p.renglon });
+      case 'vehiculo': return t('importExport.siga_vehiculo', { renglon: p.renglon, valor: p.valor });
       default: return t(`importExport.siga_${p.tipo}`);
     }
   };
@@ -121,9 +136,14 @@ export default function ImportExportPage() {
           {importSuccess !== null && <Alert severity="success" sx={{ mb: 2 }}>{t('importExport.importSuccessCount', { count: importSuccess })}</Alert>}
 
           <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" hidden onChange={handleFileUpload} />
-          <Button variant="outlined" startIcon={<Upload />} onClick={() => fileRef.current?.click()}>
-            {t('importExport.uploadFile')}
-          </Button>
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
+            <Button variant="outlined" startIcon={<Upload />} onClick={() => fileRef.current?.click()}>
+              {t('importExport.uploadFile')}
+            </Button>
+            <Button startIcon={<TableView />} onClick={descargarPlanillaBase}>
+              {t('importExport.descargarPlanilla')}
+            </Button>
+          </Box>
           {fileName && <Chip icon={<Description />} label={fileName} sx={{ ml: 2 }} />}
 
           {parsed && (
@@ -149,10 +169,27 @@ export default function ImportExportPage() {
                   );
                 })}
               </Box>
+              <Typography variant="subtitle2" gutterBottom>{t('importExport.valoresExpediente')}</Typography>
+              {parsed.hojasFaltantes.includes(HOJA_EXPEDIENTE) ? (
+                <Alert severity="info" sx={{ mb: 2 }}>{t('importExport.sinHojaExpediente')}</Alert>
+              ) : (
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 2 }}>
+                  {Object.entries(parsed.cabecera.mapping).map(([campo, key]) => {
+                    const v = parsed.cabecera.fields[key];
+                    return <Chip key={campo} size="small" color="success" variant={v === undefined ? 'outlined' : 'filled'} label={`${campo}: ${v === undefined ? '—' : String(v)}`} />;
+                  })}
+                </Box>
+              )}
+              {parsed.hojasIgnoradas.length > 0 && (
+                <Alert severity="info" sx={{ mb: 2 }}>{t('importExport.hojasIgnoradas', { hojas: parsed.hojasIgnoradas.join(', ') })}</Alert>
+              )}
               {parsed.unmappedHeaders.length > 0 && (
                 <Alert severity="warning" sx={{ mb: 2 }}>
                   {t('importExport.unmappedColumns', { cols: parsed.unmappedHeaders.join(', ') })}
                 </Alert>
+              )}
+              {sinDocEmbarque > 0 && (
+                <Alert severity="warning" sx={{ mb: 2 }}>{t('importExport.sinDocEmbarque', { count: sinDocEmbarque })}</Alert>
               )}
 
               <Typography variant="subtitle1" gutterBottom>

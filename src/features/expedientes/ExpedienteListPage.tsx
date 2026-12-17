@@ -26,25 +26,28 @@ import {
   FlightLand,
   FlightTakeoff,
 } from "@mui/icons-material";
-import { DataGrid, useGridApiRef, type GridColDef, type GridRowClassNameParams } from "@mui/x-data-grid";
+import { DataGrid, useGridApiRef, type GridColDef, type GridPaginationModel, type GridRowClassNameParams } from "@mui/x-data-grid";
 import { useExpedientesStore, computeProgress } from "../../store/expedientesStore";
 import { useAuthStore } from "../../store/authStore";
 import { ExpedienteStatus } from "../../types";
 import type { Expediente, TipoExpediente } from "../../types";
 import { fmtDate } from "../../utils/date";
 import { etaRowClass } from "../../utils/eta";
+import { guardarFilasPorPagina, leerFilasPorPagina, OPCIONES_FILAS_POR_PAGINA } from "../../utils/preferenciasUsuario";
 import ObservationsTimeline from "../../components/ObservationsTimeline";
 
 const STATUS_CHIP: Record<ExpedienteStatus, { bg: string; clr: string }> = {
-  [ExpedienteStatus.Registrado]:          { bg: '#FDDBD4', clr: '#8B3020' },
-  [ExpedienteStatus.Manifestado]:         { bg: '#FAC8BC', clr: '#8B3020' },
-  [ExpedienteStatus.PendienteInfo]:       { bg: '#FFF3C4', clr: '#7A5400' },
-  [ExpedienteStatus.PreLiquidado]:        { bg: '#FFE680', clr: '#7A5400' },
-  [ExpedienteStatus.Presentado]:          { bg: '#E0F4C8', clr: '#205000' },
-  [ExpedienteStatus.ProcesoVerificacion]: { bg: '#C4E8A0', clr: '#205000' },
-  [ExpedienteStatus.Verificado]:          { bg: '#A0D478', clr: '#205000' },
-  [ExpedienteStatus.Despacho]:            { bg: '#4DB87A', clr: '#00280A' },
-  [ExpedienteStatus.Completo]:            { bg: '#1A5C38', clr: '#ffffff' },
+  [ExpedienteStatus.Registrado]:            { bg: '#FDDBD4', clr: '#8B3020' },
+  [ExpedienteStatus.Manifestado]:           { bg: '#FAC8BC', clr: '#8B3020' },
+  [ExpedienteStatus.PendienteInfo]:         { bg: '#FFF3C4', clr: '#7A5400' },
+  [ExpedienteStatus.EnEsperaAprobaciones]:  { bg: '#FFEC9E', clr: '#7A5400' },
+  [ExpedienteStatus.PreLiquidado]:          { bg: '#FFE07A', clr: '#7A5400' },
+  [ExpedienteStatus.Presentado]:            { bg: '#E0F4C8', clr: '#205000' },
+  [ExpedienteStatus.EnVerificacion]:        { bg: '#C4E8A0', clr: '#205000' },
+  [ExpedienteStatus.Verificado]:            { bg: '#A0D478', clr: '#205000' },
+  [ExpedienteStatus.EnEsperaPagoImpuestos]: { bg: '#78C68A', clr: '#00280A' },
+  [ExpedienteStatus.Despacho]:              { bg: '#4DB87A', clr: '#00280A' },
+  [ExpedienteStatus.Completo]:              { bg: '#1A5C38', clr: '#ffffff' },
 };
 
 export default function ExpedienteListPage() {
@@ -70,6 +73,13 @@ export default function ExpedienteListPage() {
   const [typeDialogOpen, setTypeDialogOpen] = useState(false);
   const [obsRowId, setObsRowId] = useState<string | null>(null);
   const apiRef = useGridApiRef();
+
+  /* Rows per page: each user's own choice, 25 until they pick another. */
+  const [paginationModel, setPaginationModel] = useState<GridPaginationModel>(() => ({ page: 0, pageSize: leerFilasPorPagina(currentUser?.id) }));
+  const cambiarPagina = (model: GridPaginationModel) => {
+    if (model.pageSize !== paginationModel.pageSize) guardarFilasPorPagina(currentUser?.id, model.pageSize);
+    setPaginationModel(model);
+  };
 
   const obsExpediente = useMemo(() => expedientes.find((e) => e.id === obsRowId), [expedientes, obsRowId]);
   const usuario = currentUser?.name ?? 'Usuario';
@@ -136,7 +146,7 @@ export default function ExpedienteListPage() {
     {
       field: "status",
       headerName: t("expediente.status"),
-      width: 140,
+      width: 190,
       renderCell: (params) => {
         const s = STATUS_CHIP[params.value as ExpedienteStatus];
         return <Chip label={t(`status.${params.value}`)} size="small" sx={{ bgcolor: s?.bg, color: s?.clr, fontWeight: 600 }} />;
@@ -146,7 +156,7 @@ export default function ExpedienteListPage() {
       field: "progress",
       headerName: t("expediente.progress"),
       width: 160,
-      valueGetter: (_value, row) => computeProgress(row.checklist),
+      valueGetter: (_value, row) => computeProgress(row.status),
       renderCell: (params) => (
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, width: "100%", height: "100%" }}>
           <LinearProgress variant="determinate" value={params.value as number} sx={{ flexGrow: 1, height: 6, borderRadius: 3 }} />
@@ -242,8 +252,9 @@ export default function ExpedienteListPage() {
           rows={filtered}
           columns={columns}
           autoHeight
-          pageSizeOptions={[10, 25, 50]}
-          initialState={{ pagination: { paginationModel: { pageSize: 10 } } }}
+          pageSizeOptions={OPCIONES_FILAS_POR_PAGINA}
+          paginationModel={paginationModel}
+          onPaginationModelChange={cambiarPagina}
           apiRef={apiRef}
           disableRowSelectionOnClick
           getRowClassName={getRowClassName}

@@ -14,7 +14,6 @@ const partida = (over: Partial<ReturnType<typeof emptyPartida>> = {}) =>
 
 const exp = (over: Partial<Expediente> = {}): Expediente => ({
   id: 'e1', reference: 'DEC-1', tipoExpediente: 'importacion', status: ExpedienteStatus.Registrado,
-  checklist: [],
   declaracion: {
     idSecuencia: '', eta: '2026-01-10', tipoDespacho: 'GENERAL', administracionCodigo: '10030',
     administracionNombre: 'HAINA', noDeclaracion: 'DEC-1', docEmbarque: '', depositoDestino: '',

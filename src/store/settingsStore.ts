@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { DIGITADORES, GESTORES, TASA_CAMBIO_DEFAULT } from '../data/catalogos';
+import { DIGITADORES, GESTORES, REMARK_ESTANDAR, TASA_CAMBIO_DEFAULT } from '../data/catalogos';
 import { ISC_MONTOS_DEFAULT } from '../data/isc';
 import type { MontosIsc } from '../utils/tasas';
 
@@ -30,6 +30,11 @@ export interface SettingsState {
   iscMontos: MontosIsc;
   digitadores: string[];
   gestores: string[];
+  /**
+   * The standard Observación SIGA (the DUA's Remark). New expedientes and Excel imports start
+   * with it; each expediente keeps its own copy, so changing it here does not rewrite old files.
+   */
+  remarkSiga: string;
 
   setTasaUsd: (tasa: number) => void;
   setDiasArt52: (dias: number) => void;
@@ -39,6 +44,7 @@ export interface SettingsState {
   removeTarifa: (id: string) => void;
   setDigitadores: (nombres: string[]) => void;
   setGestores: (nombres: string[]) => void;
+  setRemarkSiga: (texto: string) => void;
   resetToSeed: () => void;
 }
 
@@ -50,7 +56,7 @@ const SEED_TARIFARIO: TarifaServicio[] = [
   { id: 'tf-5', servicio: 'Despacho urgente', precio: 100, moneda: 'USD', notas: 'Fuera de horario' },
 ];
 
-const SEED: Pick<SettingsState, 'tasaUsd' | 'tasaUsdActualizada' | 'diasArt52' | 'tarifario' | 'iscMontos' | 'digitadores' | 'gestores'> = {
+const SEED: Pick<SettingsState, 'tasaUsd' | 'tasaUsdActualizada' | 'diasArt52' | 'tarifario' | 'iscMontos' | 'digitadores' | 'gestores' | 'remarkSiga'> = {
   tasaUsd: TASA_CAMBIO_DEFAULT,
   tasaUsdActualizada: '',
   diasArt52: 30,
@@ -58,6 +64,7 @@ const SEED: Pick<SettingsState, 'tasaUsd' | 'tasaUsdActualizada' | 'diasArt52' |
   iscMontos: { ...ISC_MONTOS_DEFAULT },
   digitadores: DIGITADORES,
   gestores: GESTORES,
+  remarkSiga: REMARK_ESTANDAR,
 };
 
 export const useSettingsStore = create<SettingsState>()(
@@ -75,6 +82,7 @@ export const useSettingsStore = create<SettingsState>()(
 
       setDigitadores: (nombres) => set({ digitadores: nombres }),
       setGestores: (nombres) => set({ gestores: nombres }),
+      setRemarkSiga: (texto) => set({ remarkSiga: texto }),
 
       resetToSeed: () => set({ ...SEED }),
     }),
@@ -84,6 +92,7 @@ export const useSettingsStore = create<SettingsState>()(
       partialize: (s) => ({
         tasaUsd: s.tasaUsd, tasaUsdActualizada: s.tasaUsdActualizada, diasArt52: s.diasArt52,
         tarifario: s.tarifario, iscMontos: s.iscMontos, digitadores: s.digitadores, gestores: s.gestores,
+        remarkSiga: s.remarkSiga,
       }),
       // A settings blob saved before a field existed keeps that field's default.
       merge: (persisted, current) => {

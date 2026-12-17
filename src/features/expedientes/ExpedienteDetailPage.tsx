@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert, Box, Button, Card, CardContent, Checkbox, Chip, Dialog, DialogActions,
-  DialogContent, DialogTitle, Divider, FormControlLabel, LinearProgress, Typography,
+  Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions,
+  DialogContent, DialogTitle, LinearProgress, Typography,
 } from '@mui/material';
 import { ArrowBack, Save, Delete, FlightLand, FlightTakeoff, Person, SupportAgent, Article } from '@mui/icons-material';
 import { useExpedientesStore, computeProgress } from '../../store/expedientesStore';
@@ -12,6 +12,7 @@ import { ExpedienteStatus } from '../../types';
 import type { ExpedienteFormData } from '../../types';
 import { fmtDate } from '../../utils/date';
 import { toFormData } from '../../utils/expedienteDefaults';
+import { validarExpediente } from '../../utils/validacionExpediente';
 import ExpedienteForm from '../../components/ExpedienteForm';
 import ObservationsTimeline from '../../components/ObservationsTimeline';
 import HojaRegistroDialog from '../../components/HojaRegistroDialog';
@@ -33,7 +34,6 @@ function ExpedienteDetalle({ id }: { id: string | undefined }) {
   const currentUser = useAuthStore((s) => s.user);
   const update = useExpedientesStore((s) => s.update);
   const remove = useExpedientesStore((s) => s.remove);
-  const toggleChecklistItem = useExpedientesStore((s) => s.toggleChecklistItem);
   const addObservacion = useExpedientesStore((s) => s.addObservacion);
   const updateObservacion = useExpedientesStore((s) => s.updateObservacion);
   const removeObservacion = useExpedientesStore((s) => s.removeObservacion);
@@ -53,41 +53,19 @@ function ExpedienteDetalle({ id }: { id: string | undefined }) {
     );
   }
 
-  const progress = computeProgress(expediente.checklist);
+  /* Progress and the header chip follow the status selected in the form. */
+  const progress = computeProgress(form.status);
   const usuario = currentUser?.name ?? 'Usuario';
+  const errores = validarExpediente(form);
 
   const handleSave = () => {
+    if (errores.length) return;
     update(expediente.id, form);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   };
 
   const handleDelete = () => { remove(expediente.id); navigate('/expedientes'); };
-
-  const checklistTab = (
-    <Card><CardContent>
-      <Typography variant="h6" gutterBottom>{t('expediente.checklist')}</Typography>
-      <Typography variant="body2" color="text.secondary" gutterBottom>
-        {expediente.checklist.filter((c) => c.completed).length} / {expediente.checklist.length} — {progress}%
-      </Typography>
-      <LinearProgress variant="determinate" value={progress} sx={{ mb: 2, height: 8, borderRadius: 4 }} />
-      {expediente.checklist.map((item) => (
-        <Box key={item.id}>
-          <FormControlLabel
-            control={<Checkbox checked={item.completed} onChange={() => toggleChecklistItem(expediente.id, item.id)} />}
-            label={
-              <Box>
-                <Typography variant="body1" sx={{ textDecoration: item.completed ? 'line-through' : 'none' }}>{item.label}</Typography>
-                {item.completedAt && <Typography variant="caption" color="text.secondary">{fmtDate(item.completedAt)}</Typography>}
-              </Box>
-            }
-          />
-          <Divider />
-        </Box>
-      ))}
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2 }}>{t('detail.checklistHint')}</Typography>
-    </CardContent></Card>
-  );
 
   return (
     <Box>
@@ -100,10 +78,10 @@ function ExpedienteDetalle({ id }: { id: string | undefined }) {
           label={t(`expediente.tipo_${expediente.tipoExpediente}`)}
           color={expediente.tipoExpediente === 'importacion' ? 'info' : 'secondary'}
         />
-        <Chip label={t(`status.${expediente.status}`)} color={expediente.status === ExpedienteStatus.Completo ? 'success' : 'primary'} />
+        <Chip label={t(`status.${form.status}`)} color={form.status === ExpedienteStatus.Completo ? 'success' : 'primary'} />
         <Typography variant="body2" sx={{ fontWeight: 600 }}>{progress}%</Typography>
         <Button variant="outlined" startIcon={<Article />} onClick={() => setHojaOpen(true)}>{t('detail.hojaRegistro')}</Button>
-        <Button variant="contained" startIcon={<Save />} onClick={handleSave}>{t('expediente.save')}</Button>
+        <Button variant="contained" startIcon={<Save />} onClick={handleSave} disabled={errores.length > 0}>{t('expediente.save')}</Button>
         <Button variant="outlined" color="error" startIcon={<Delete />} onClick={() => setDeleteConfirmOpen(true)}>{t('expediente.delete')}</Button>
       </Box>
 
@@ -117,14 +95,16 @@ function ExpedienteDetalle({ id }: { id: string | undefined }) {
       <LinearProgress variant="determinate" value={progress} sx={{ mb: 3, height: 8, borderRadius: 4 }} />
       {saved && <Alert severity="success" sx={{ mb: 2 }}>{t('expediente.saveSuccess')}</Alert>}
 
-      <ExpedienteForm
-        value={form}
-        onChange={setForm}
-        extraTabs={[{ label: t('expediente.checklist'), content: checklistTab }]}
-      />
+      <ExpedienteForm value={form} onChange={setForm} />
+
+      {errores.length > 0 && (
+        <Alert severity="warning" sx={{ mt: 2 }}>
+          {t('validacion.titulo')} {errores.map((e) => t(`validacion.${e}`)).join(' · ')}
+        </Alert>
+      )}
 
       <Box sx={{ mt: 2 }}>
-        <Button variant="contained" startIcon={<Save />} onClick={handleSave}>{t('expediente.save')}</Button>
+        <Button variant="contained" startIcon={<Save />} onClick={handleSave} disabled={errores.length > 0}>{t('expediente.save')}</Button>
       </Box>
 
       {/* Observations persist immediately; they are not part of the Save button. */}

@@ -1,15 +1,9 @@
-import { ExpedienteStatus } from '../types';
 import type { Expediente } from '../types';
 import { aFecha, diasEntre } from './date';
+import { ESTADOS_PRESENTADOS } from './estados';
 
 /** Statuses at or past "Presentado" never get ETA highlighting. */
-export const ADVANCED_STATUSES = new Set<ExpedienteStatus>([
-  ExpedienteStatus.Presentado,
-  ExpedienteStatus.ProcesoVerificacion,
-  ExpedienteStatus.Verificado,
-  ExpedienteStatus.Despacho,
-  ExpedienteStatus.Completo,
-]);
+export const ADVANCED_STATUSES = ESTADOS_PRESENTADOS;
 
 export const WARNING_DAYS = 7;
 

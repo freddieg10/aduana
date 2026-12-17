@@ -1,5 +1,5 @@
 import type { Partida } from '../types';
-import { ESTADO_PRODUCTO_DEFAULT, UNIDAD_DEFAULT, unidadSiga } from '../data/catalogos';
+import { ESTADO_PRODUCTO_DEFAULT, UNIDAD_DEFAULT, tipoVehiculoSiga, unidadSiga } from '../data/catalogos';
 
 /** Unit price is always derived; the grid shows it read-only. */
 export const calcUnitario = (valorFob: number, cantidad: number) =>
@@ -42,6 +42,7 @@ export const emptyPartida = (): Partida => ({
 export function migratePartida(raw: Record<string, unknown>): Partida {
   const p = raw as unknown as Partial<Partida>;
   const base = emptyPartida();
+  const vehiculo = { ...base.vehiculo, ...(p.vehiculo ?? {}) };
   return withDerived({
     ...base,
     ...p,
@@ -49,7 +50,8 @@ export function migratePartida(raw: Record<string, unknown>): Partida {
     estadoProducto: p.estadoProducto || ESTADO_PRODUCTO_DEFAULT,
     // Units were stored by name ("KILOGRAMOS") before they followed SIGA's codes.
     unidad: unidadSiga(p.unidad ?? '') || base.unidad,
-    vehiculo: { ...base.vehiculo, ...(p.vehiculo ?? {}) },
+    // Vehicle types were free text before the IC58 table: a name SIGA knows becomes its code.
+    vehiculo: { ...vehiculo, tipo: tipoVehiculoSiga(vehiculo.tipo) },
   } as Partida);
 }
 

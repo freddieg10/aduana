@@ -6,7 +6,7 @@ import { documentoValido, validarSiga } from './sigaValidacion';
 
 const expediente = (over: Partial<Expediente> = {}): Expediente => ({
   ...emptyFormData('importacion'),
-  id: 'x', checklist: [], observaciones: [], assignedUserId: '', createdAt: '', updatedAt: '',
+  id: 'x', observaciones: [], assignedUserId: '', createdAt: '', updatedAt: '',
   declaracion: { ...emptyFormData('importacion').declaracion, administracionCodigo: '10150', tipoDespacho: 'GENERAL' },
   importador: { codigo: '131-25676-7', nombre: 'MARCHA EIRL', tipoDocumento: 'RNC', paisDocumento: '214' },
   consignatario: { codigo: '131256767', nombre: 'MARCHA EIRL', tipoDocumento: 'RNC', paisDocumento: '214' },
@@ -60,5 +60,11 @@ describe('validarSiga', () => {
       { tipo: 'cantidad', renglon: 2 },
     ]);
     expect(validarSiga(expediente({ partidas: [] })).map((p) => p.tipo)).toEqual(['sinRenglones']);
+  });
+
+  it('a vehicle type must be an IC58 code; a blank one is fine', () => {
+    const veh = (tipo: string) => withDerived({ ...expediente().partidas[0], vehiculo: { ...emptyPartida().vehiculo, tipo } });
+    expect(validarSiga(expediente({ partidas: [veh('IC58-022'), veh('')] }))).toEqual([]);
+    expect(validarSiga(expediente({ partidas: [veh('JEEPETA')] }))).toEqual([{ tipo: 'vehiculo', renglon: 1, valor: 'JEEPETA' }]);
   });
 });

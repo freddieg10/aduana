@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ExpedienteStatus } from '../types';
-import type { Partida } from '../types';
+import type { ExpedienteFormData, Partida } from '../types';
 import { cargarArancel } from '../data/arancel';
 import { ISC_MONTOS_DEFAULT } from '../data/isc';
 import { emptyPartida, withDerived } from './partida';
@@ -16,7 +16,7 @@ const servilletas = p({ id: 'b', codigoPartida: '4818.30.00', cantidad: 1, valor
 const inventado = p({ id: 'c', codigoPartida: '9999.99.99', cantidad: 1, valorFob: 100 });
 
 const preliquidar = (partidas: Partida[], pre = null as ReturnType<typeof aplicarPreliquidacion>['preliquidacion'] | null, opts = {}) =>
-  aplicarPreliquidacion({ partidas, preliquidacion: pre, status: ExpedienteStatus.Registrado }, arancel, montos, AHORA, opts);
+  aplicarPreliquidacion({ partidas, preliquidacion: pre }, arancel, montos, AHORA, opts);
 
 describe('aplicarPreliquidacion', () => {
   it('congela las tasas del arancel por renglón y fecha la preliquidación', () => {
@@ -26,20 +26,17 @@ describe('aplicarPreliquidacion', () => {
     expect(r.preliquidacion.tasas.b.tasas.isc).toBe(0);
   });
 
-  it('pasa el expediente a pre-liquidado cuando todos los renglones tienen tasas', () => {
-    expect(preliquidar([aires]).status).toBe(ExpedienteStatus.PreLiquidado);
+  it('no toca el estado: pasar a Pre-liquidado es manual', () => {
+    const e = { partidas: [aires], preliquidacion: null, status: ExpedienteStatus.Registrado } as Pick<ExpedienteFormData, 'partidas' | 'preliquidacion' | 'status'>;
+    const r = aplicarPreliquidacion(e, arancel, montos, AHORA);
+    expect('status' in r).toBe(false);
+    expect(e.status).toBe(ExpedienteStatus.Registrado);
   });
 
-  it('no cambia el estado si un renglón quedó sin tasas, y lo reporta', () => {
+  it('reporta los renglones que quedaron sin tasas', () => {
     const r = preliquidar([aires, inventado]);
-    expect(r.status).toBe(ExpedienteStatus.Registrado);
     expect(r.noEnArancel.map((x) => x.id)).toEqual(['c']);
     expect(r.preliquidacion.tasas.c).toBeUndefined();
-  });
-
-  it('no retrocede un expediente que ya va más adelante', () => {
-    const r = aplicarPreliquidacion({ partidas: [aires], preliquidacion: null, status: ExpedienteStatus.Presentado }, arancel, montos, AHORA);
-    expect(r.status).toBe(ExpedienteStatus.Presentado);
   });
 
   it('conserva las tasas editadas a mano y completa sólo los renglones nuevos', () => {

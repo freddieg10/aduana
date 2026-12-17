@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import * as XLSX from 'xlsx';
+import type { Cliente } from '../types';
 import { normalizeHeader, resolveHeader, parseWorkbook, rowsToExpedientes, parsePartidas, findAdministracionByName } from './excel';
+import { COLUMNAS_RENGLONES, CAMPOS_EXPEDIENTE, construirPlanillaBase } from './planilla';
 
 function workbook(sheets: Record<string, unknown[][]>): Uint8Array {
   const wb = XLSX.utils.book_new();
@@ -9,6 +11,16 @@ function workbook(sheets: Record<string, unknown[][]>): Uint8Array {
   }
   return new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer);
 }
+
+const importar = (buf: Uint8Array, opts: Parameters<typeof rowsToExpedientes>[1] = {}) => {
+  const parsed = parseWorkbook(buf);
+  return rowsToExpedientes(parsed.rows, { cabecera: parsed.cabecera, ...opts });
+};
+
+const BRAVO: Cliente = {
+  id: 'c1', tipo: 'Empresa Importadora', tipoDocumento: 'RNC', documento: '101-00001-1', nombre: 'BRAVO S A',
+  email: '', calle: '', ciudad: '', telefono: '', zona: '', fax: '', pais: '214',
+};
 
 describe('normalizeHeader / resolveHeader', () => {
   it('strips accents, spaces and punctuation', () => {
@@ -19,16 +31,31 @@ describe('normalizeHeader / resolveHeader', () => {
 
   it('maps common Spanish and camelCase headers to fields', () => {
     expect(resolveHeader('Referencia')).toBe('reference');
-    expect(resolveHeader('reference')).toBe('reference');
     expect(resolveHeader('Código Importador')).toBe('importadorCodigo');
     expect(resolveHeader('Importador')).toBe('importadorNombre');
     expect(resolveHeader('País Origen')).toBe('paisOrigen');
-    expect(resolveHeader('Partida')).toBe('codigoPartida');
     expect(resolveHeader('Valor FOB')).toBe('valorFob');
     expect(resolveHeader('Fecha de llegada')).toBe('eta');
     expect(resolveHeader('Tipo de despacho')).toBe('tipoDespacho');
-    expect(resolveHeader('No. Contenedor')).toBe('contenedorNumero');
+    expect(resolveHeader('Fecha de declaración')).toBe('fechaDeclaracion');
     expect(resolveHeader('Columna Rara')).toBeUndefined();
+  });
+
+  it('recognises every column of the planilla base', () => {
+    const esperado: Record<string, string> = {
+      'DOC. EMBARQUE': 'docEmbarque', Partida: 'codigoPartida', CodigoProducto: 'codigoProducto',
+      CodigoEstatusProducto: 'estadoProducto', ProductoAno: 'anio', FOB: 'valorFob', UNIDAD: 'unidad', CANTIDAD: 'cantidad',
+      Peso: 'pesoKg', EspecificacionProducto: 'especificacion', ProductoTemporal: 'temporal', CertificadoOrigen: 'certificadoOrigen',
+      NumeroCertificadoOrigen: 'certificadoOrigenNo', PAISORIGEN: 'paisOrigen', Organico: 'organico', GradoAlcohol: 'gradoAlcohol',
+      PrecioVentaCliente: 'precioVentaMenor', NumeroSerialProducto: 'serial', TipoVehiculo: 'vehiculoTipo', Chasis: 'vehiculoChasis',
+      ColorVehiculo: 'vehiculoColor', Motor: 'vehiculoMotor', CC: 'vehiculoCc', DESCRIPCION: 'descripcion', UNITARIO: 'unitario',
+      // FACTURA on a renglón is the line's invoice (Factura_DVA), not the declaration's.
+      FACTURA: 'facturaDva',
+    };
+    expect(Object.fromEntries(COLUMNAS_RENGLONES.map((c) => [c.titulo, resolveHeader(c.titulo)]))).toEqual(esperado);
+    expect(CAMPOS_EXPEDIENTE.map(resolveHeader)).toEqual([
+      'importadorNombre', 'paisProcedenciaNombre', 'administracionNombre', 'flete', 'seguro', 'otros', 'pesoBrutoKg',
+    ]);
   });
 });
 
@@ -41,35 +68,40 @@ describe('findAdministracionByName', () => {
   });
 });
 
-describe('parseWorkbook', () => {
-  it('reads every column of every sheet and reports unmapped headers', () => {
+describe('parseWorkbook: only the RENGLONES and EXPEDIENTE sheets', () => {
+  it('reads RENGLONES row by row and EXPEDIENTE as CAMPO / VALOR, and ignores every other sheet', () => {
     const buf = workbook({
-      Hoja1: [
-        ['Referencia', 'Importador', 'Partida', 'Descripción', 'Cantidad', 'Valor FOB', 'Nota Interna'],
-        ['DEC-1', 'BRAVO', '4818.30.00', 'Servilletas', 10, 100, 'x'],
-        ['DEC-1', 'BRAVO', '4818.30.01', 'Servilletas rojas', 5, 60, 'y'],
+      Notas: [['Referencia', 'Partida'], ['NO-LEER', '9999.99.99']],
+      Renglones: [
+        ['DOC. EMBARQUE', 'Partida', 'DESCRIPCION', 'CANTIDAD', 'FOB', 'Nota Interna'],
+        ['BL-1', '4818.30.00', 'Servilletas', 10, 100, 'x'],
+        ['BL-1', '4818.30.00', 'Servilletas rojas', 5, 60, 'y'],
       ],
-      Hoja2: [
-        ['Referencia', 'Importador', 'Partida', 'Descripción', 'Cantidad', 'Valor FOB'],
-        ['DEC-2', 'TEXTILES', '5208.11.01', 'Telas', 1, 12],
-      ],
+      EXPEDIENTE: [['CAMPO', 'VALOR'], ['IMPORTADOR', 'BRAVO S A'], ['FLETE', 50], ['SEGURO', ''], ['CAMPO RARO', 'z']],
     });
     const parsed = parseWorkbook(buf);
-    expect(parsed.sheets).toEqual(['Hoja1', 'Hoja2']);
-    expect(parsed.rows).toHaveLength(3);
-    expect(parsed.headers).toContain('Nota Interna');
-    expect(parsed.unmappedHeaders).toEqual(['Nota Interna']);
-    expect(parsed.mapping['Valor FOB']).toBe('valorFob');
-    expect(parsed.rows[0].fields.reference).toBe('DEC-1');
-    expect(parsed.rows[0].fields.cantidad).toBe(10);
+    expect(parsed.sheets).toEqual(['Renglones', 'EXPEDIENTE']);
+    expect(parsed.hojasIgnoradas).toEqual(['Notas']);
+    expect(parsed.hojasFaltantes).toEqual([]);
+    expect(parsed.rows).toHaveLength(2);
+    expect(parsed.rows[0].fields).toMatchObject({ docEmbarque: 'BL-1', cantidad: 10, valorFob: 100 });
     expect(parsed.rows[0].extra['Nota Interna']).toBe('x');
-    expect(parsed.rows[2].sheet).toBe('Hoja2');
+    expect(parsed.cabecera.fields).toEqual({ importadorNombre: 'BRAVO S A', flete: 50 });
+    expect(parsed.cabecera.mapping.SEGURO).toBe('seguro');
+    expect(parsed.unmappedHeaders).toEqual(['Nota Interna', 'CAMPO RARO']);
+  });
+
+  it('a workbook without RENGLONES imports nothing and says which sheet is missing', () => {
+    const parsed = parseWorkbook(workbook({ Hoja1: [['Partida', 'Descripción'], ['4818.30.00', 'x']] }));
+    expect(parsed.hojasFaltantes).toEqual(['RENGLONES', 'EXPEDIENTE']);
+    expect(parsed.hojasIgnoradas).toEqual(['Hoja1']);
+    expect(parsed.rows).toEqual([]);
   });
 
   it('coerces dates, numbers with symbols and booleans', () => {
     const buf = workbook({
-      S: [
-        ['Referencia', 'Fecha de llegada', 'Valor FOB', 'Orgánico', 'Partida'],
+      RENGLONES: [
+        ['DOC. EMBARQUE', 'Fecha de llegada', 'FOB', 'Organico', 'Partida'],
         ['R1', new Date(Date.UTC(2026, 3, 25, 12)), '$1,234.50', 'Sí', '01'],
       ],
     });
@@ -80,73 +112,152 @@ describe('parseWorkbook', () => {
   });
 
   it('skips fully empty rows', () => {
-    const buf = workbook({ S: [['Referencia', 'Partida'], ['R1', '1'], ['', ''], ['R2', '2']] });
+    const buf = workbook({ RENGLONES: [['DOC. EMBARQUE', 'Partida'], ['R1', '1'], ['', ''], ['R2', '2']] });
     expect(parseWorkbook(buf).rows).toHaveLength(2);
   });
 });
 
-describe('rowsToExpedientes', () => {
-  it('groups rows by reference and fills catalog names from codes', () => {
-    const buf = workbook({
-      S: [
-        ['Referencia', 'Código Importador', 'Importador', 'Cód. País Procedencia', 'Administración', 'Doc. Embarque', 'Partida', 'Descripción', 'Cantidad', 'Valor FOB', 'Suplidor', 'Código Suplidor', 'No. Contenedor', 'Flete'],
-        ['DEC-1', '8115', 'BRAVO S A', '724', 'Haina Oriental', 'BL-1', '4818.30.00', 'A', 10, 100, 'Sup Uno', 'S1', 'CONT-1', 50],
-        ['DEC-1', '8115', 'BRAVO S A', '724', 'Haina Oriental', 'BL-1', '4818.30.01', 'B', 5, 60, 'Sup Uno', 'S1', 'CONT-1', 50],
-        ['DEC-2', '2040', 'TEXTILES', '', '', 'BL-2', '5208.11.01', 'C', 1, 12, '', '', '', 0],
-      ],
+describe('planilla base', () => {
+  it('the template the app hands out imports column for column', () => {
+    const wb = construirPlanillaBase();
+    expect(wb.SheetNames).toEqual(['RENGLONES', 'EXPEDIENTE']);
+    // The original hides EspecificacionProducto and ProductoTemporal.
+    expect(wb.Sheets.RENGLONES['!cols']?.filter((c) => c.hidden).length).toBe(2);
+    XLSX.utils.sheet_add_aoa(wb.Sheets.RENGLONES, [[
+      'WH26070084A', '8703.23.91', 'P-1', 'IC04-002', 2024, 28500, 1, 1, 2100, 'SUV 4X4', 'NO', 'SI', 'CO-77', 'ESTADOS UNIDOS', 'NO', 0, 0, 'SN-9',
+      'Jeep', '1C4RJFAG5FC123456', 'NEGRO', 'V6', 3600, 'JEEP GRAND CHEROKEE', 28500, 'F-100',
+    ]], { origin: 'A2' });
+    XLSX.utils.sheet_add_aoa(wb.Sheets.EXPEDIENTE, [['BRAVO S A'], ['724'], ['10030'], [800], [50], [10], [2500]], { origin: 'B2' });
+    const parsed = parseWorkbook(new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer));
+    expect(parsed.hojasFaltantes).toEqual([]);
+    expect(parsed.unmappedHeaders).toEqual([]);
+
+    const [e] = rowsToExpedientes(parsed.rows, { cabecera: parsed.cabecera, clientes: [BRAVO], tasaCambio: 60.92 });
+    expect(e.declaracion).toMatchObject({
+      docEmbarque: 'WH26070084A', tipoDespacho: 'GENERAL', noDeclaracion: '',
+      paisProcedenciaCodigo: '724', paisProcedenciaNombre: 'ESPAÑA',
+      administracionCodigo: '10030', administracionNombre: 'ADMINISTRACION HAINA ORIENTAL',
     });
-    const exps = rowsToExpedientes(parseWorkbook(buf).rows);
-    expect(exps).toHaveLength(2);
+    expect(e.reference).toBe('WH26070084A');
+    expect(e.importador).toEqual({ codigo: '101-00001-1', nombre: 'BRAVO S A', tipoDocumento: 'RNC', paisDocumento: '214' });
+    expect(e.valores).toMatchObject({ tasaCambio: 60.92, flete: 800, seguro: 50, otros: 10, valorFobTotal: 28500, valorCifTotal: 29360 });
+    expect(e.pesoMercancia.pesoBrutoKg).toBe(2500);
+    expect(e.partidas[0]).toMatchObject({
+      codigoPartida: '8703.23.91', codigoProducto: 'P-1', estadoProducto: 'IC04-002', anio: '2024', unidad: '1', pesoKg: 2100,
+      especificacion: 'SUV 4X4', temporal: false, certificadoOrigen: true, certificadoOrigenNo: 'CO-77', paisOrigen: 'ESTADOS UNIDOS',
+      serial: 'SN-9', facturaDva: 'F-100', descripcion: 'JEEP GRAND CHEROKEE',
+      vehiculo: { tipo: 'IC58-022', chasis: '1C4RJFAG5FC123456', color: 'NEGRO', motor: 'V6', cc: 3600 },
+    });
+  });
+});
 
-    const [a, b] = exps;
-    expect(a.reference).toBe('DEC-1');
+describe('rowsToExpedientes', () => {
+  it('groups renglones by DOC. EMBARQUE and applies the EXPEDIENTE sheet to each', () => {
+    const buf = workbook({
+      RENGLONES: [
+        ['DOC. EMBARQUE', 'Partida', 'DESCRIPCION', 'CANTIDAD', 'FOB', 'FACTURA'],
+        ['BL-1', '4818.30.00', 'A', 10, 100, 'F-1'],
+        ['BL-1', '4818.30.00', 'B', 5, 60, 'F-1'],
+        ['BL-2', '5208.11.10', 'C', 1, 12, 'F-2'],
+      ],
+      EXPEDIENTE: [['CAMPO', 'VALOR'], ['PAIS PROCEDENCIA', 'España'], ['ADMINISTRACION', 'Haina Oriental'], ['FLETE', 50]],
+    });
+    const [a, b] = importar(buf);
+    expect(a.declaracion.docEmbarque).toBe('BL-1');
     expect(a.partidas).toHaveLength(2);
-    expect(a.partidas[0].unitario).toBe(10);
+    expect(a.partidas[0]).toMatchObject({ unitario: 10, facturaDva: 'F-1' });
+    // The accepted DUA leaves CommercialInvoiceNo empty: the line invoices are not copied up.
+    expect(a.declaracion.facturaComercialNo).toBe('');
     expect(a.declaracion.paisProcedenciaCodigo).toBe('724');
-    expect(a.declaracion.paisProcedenciaNombre).toBe('ESPAÑA');
     expect(a.declaracion.administracionCodigo).toBe('10030');
-    expect(a.declaracion.administracionNombre).toBe('ADMINISTRACION HAINA ORIENTAL');
+    expect(a.valores).toMatchObject({ valorFobTotal: 160, flete: 50, valorCifTotal: 210 });
     expect(a.consignatario).toEqual(a.importador);
-    expect(a.suplidores).toEqual([{ codigo: 'S1', nombre: 'Sup Uno', nacionalidad: '' }]);
-    expect(a.contenedores).toHaveLength(1);
-    expect(a.valores.valorFobTotal).toBe(160);
-    expect(a.valores.flete).toBe(50);
-    expect(a.valores.valorCifTotal).toBe(210);
-    expect(a.checklist).toHaveLength(8);
     expect(a.agenteAduanal.nombre).toBe('ARMESSAG, SRL');
-
-    expect(b.reference).toBe('DEC-2');
-    expect(b.partidas).toHaveLength(1);
-    expect(b.regimenAduanero.codigo).toBe('1');
+    expect(a.regimenAduanero.codigo).toBe('1');
+    expect(b.declaracion.docEmbarque).toBe('BL-2');
+    expect(b.valores.flete).toBe(50);
   });
 
-  it('turns a notes column into observations and recognises status / tipo', () => {
-    const buf = workbook({
-      S: [
-        ['Referencia', 'Estado', 'Tipo', 'Observaciones', 'Partida'],
-        ['R', 'Pendiente Info', 'Exportación', 'falta permiso', '1'],
-      ],
+  it('rows without DOC. EMBARQUE make one expediente together', () => {
+    const buf = workbook({ RENGLONES: [['DOC. EMBARQUE', 'Partida', 'DESCRIPCION'], ['', '4818.30.00', 'A'], ['', '4818.30.00', 'B']] });
+    const exps = importar(buf);
+    expect(exps).toHaveLength(1);
+    expect(exps[0].partidas).toHaveLength(2);
+  });
+
+  it('takes the importador from Relacionados by RNC or by name, and keeps an unknown one as typed', () => {
+    const hoja = (importador: string) => workbook({ RENGLONES: [['DOC. EMBARQUE', 'Partida'], ['BL', '1']], EXPEDIENTE: [['CAMPO', 'VALOR'], ['IMPORTADOR', importador]] });
+    expect(importar(hoja('101000011'), { clientes: [BRAVO] })[0].importador.nombre).toBe('BRAVO S A');
+    expect(importar(hoja('Bravo S.A.'), { clientes: [BRAVO] })[0].importador.codigo).toBe('101-00001-1');
+    expect(importar(hoja('130-99999-9'), { clientes: [BRAVO] })[0].importador).toMatchObject({ codigo: '130-99999-9', nombre: '' });
+    expect(importar(hoja('NUEVO CLIENTE'), { clientes: [BRAVO] })[0].importador).toMatchObject({ codigo: '', nombre: 'NUEVO CLIENTE' });
+  });
+
+  it('accepts the administración as a code, including one Excel stored as a number', () => {
+    const hoja = (admin: unknown) => workbook({ RENGLONES: [['DOC. EMBARQUE', 'Partida'], ['BL', '1']], EXPEDIENTE: [['CAMPO', 'VALOR'], ['ADMINISTRACION', admin]] });
+    expect(importar(hoja('10150'))[0].declaracion.administracionNombre).toBe('ADMINISTRACION PUERTO MULTIMODAL CAUCEDO');
+    expect(importar(hoja(406))[0].declaracion.administracionCodigo).toBe('00406');
+    expect(importar(hoja('ADMINISTRACION HAINA ORIENTAL (10030)'))[0].declaracion.administracionCodigo).toBe('10030');
+  });
+
+  it('defaults: tipo de despacho GENERAL, the Settings remark and rate, no declaration number', () => {
+    const buf = workbook({ RENGLONES: [['DOC. EMBARQUE', 'Partida'], ['BL', '0101.21.00']] });
+    const [e] = importar(buf, { tasaCambio: 60.92, observacionSiga: 'REMARK DE CONFIGURACION' });
+    expect(e.declaracion.tipoDespacho).toBe('GENERAL');
+    expect(e.declaracion.observacionSiga).toBe('REMARK DE CONFIGURACION');
+    expect(e.declaracion.noDeclaracion).toBe('');
+    expect(e.valores.tasaCambio).toBe(60.92);
+    expect(e.status).toBe('registrado');
+    const [sinOpciones] = importar(buf);
+    expect(sinOpciones.declaracion.observacionSiga).toBe('DECLARAMOS EN BASE A LA INFORMACIÓN PROPORCIONADA POR EL CLIENTE');
+  });
+
+  it('a status from Presentado on needs the declaration number, otherwise the file starts as Registrado', () => {
+    const hoja = (estado: string, numero: string) => workbook({
+      RENGLONES: [['DOC. EMBARQUE', 'Partida'], ['BL', '1']],
+      EXPEDIENTE: [['CAMPO', 'VALOR'], ['ESTATUS', estado], ['NO. DECLARACION', numero]],
     });
-    const [e] = rowsToExpedientes(parseWorkbook(buf).rows);
-    expect(e.status).toBe('pendiente_info');
+    expect(importar(hoja('Presentado', ''))[0].status).toBe('registrado');
+    expect(importar(hoja('Presentado', '10030-IC01-2612-0001'))[0].status).toBe('presentado');
+    expect(importar(hoja('EN VERIFICACION', 'X-1'))[0].status).toBe('en_verificacion');
+    expect(importar(hoja('proceso_verificacion', 'X-1'))[0].status).toBe('en_verificacion');
+    expect(importar(hoja('En espera de aprobaciones', ''))[0].status).toBe('en_espera_aprobaciones');
+  });
+
+  it('reads the document-reception and declaration dates when the EXPEDIENTE sheet carries them', () => {
+    const buf = workbook({
+      RENGLONES: [['DOC. EMBARQUE', 'Partida'], ['BL', '1']],
+      EXPEDIENTE: [['CAMPO', 'VALOR'], ['FECHA DE DECLARACION', '2026-12-15'], ['FECHA RECEPCION DOCUMENTOS', '2026-12-10']],
+    });
+    expect(importar(buf)[0].informacionAdicional).toMatchObject({ fechaDeclaracion: '2026-12-15', fechaRecepcionDocumentos: '2026-12-10' });
+  });
+
+  it('turns a notes column into observations and recognises tipo', () => {
+    const buf = workbook({ RENGLONES: [['DOC. EMBARQUE', 'Tipo', 'Observaciones', 'Partida'], ['R', 'Exportación', 'falta permiso', '1']] });
+    const [e] = importar(buf);
     expect(e.tipoExpediente).toBe('exportacion');
-    expect(e.observaciones).toHaveLength(1);
-    expect(e.observaciones[0].texto).toBe('falta permiso');
+    expect(e.observaciones.map((o) => o.texto)).toEqual(['falta permiso']);
   });
 });
 
 describe('parsePartidas', () => {
-  it('returns only rows that look like line items', () => {
-    const buf = workbook({ S: [['Partida', 'Descripción', 'Cantidad', 'Valor FOB', 'Extra'], ['1', 'x', 2, 10, 'e'], ['', '', '', '', '']] });
-    const { partidas, unmappedHeaders } = parsePartidas(buf);
+  it('reads the RENGLONES sheet and only rows that look like line items', () => {
+    const buf = workbook({ RENGLONES: [['Partida', 'DESCRIPCION', 'CANTIDAD', 'FOB', 'Extra'], ['1', 'x', 2, 10, 'e'], ['', '', '', '', '']] });
+    const { partidas, unmappedHeaders, sinHojaRenglones } = parsePartidas(buf);
+    expect(sinHojaRenglones).toBe(false);
     expect(partidas).toHaveLength(1);
     expect(partidas[0].unitario).toBe(5);
     expect(unmappedHeaders).toEqual(['Extra']);
   });
 
+  it('a workbook without RENGLONES brings no renglones', () => {
+    const r = parsePartidas(workbook({ Hoja1: [['Partida', 'Descripción'], ['1', 'x']] }));
+    expect(r).toMatchObject({ partidas: [], sinHojaRenglones: true });
+  });
+
   /* Everything behind the renglón's eye icon, as a client sheet would title it. */
   it('imports the detail fields, not just the grid columns', () => {
-    const buf = workbook({ S: [
+    const buf = workbook({ RENGLONES: [
       ['Partida', 'Descripción', 'Cantidad', 'Unidad', 'Valor FOB', 'Marca', 'Modelo', 'Año', 'Peso', 'Serial',
         'Tipo de Vehículo', 'Chasis', 'Color', 'Motor', 'Cilindraje',
         'Certificado de Origen', 'No. Certificado Origen', 'Temporal', 'Orgánico', 'Grado Alcohólico', 'Precio Venta', 'Descripción Adicional'],
@@ -154,13 +265,14 @@ describe('parsePartidas', () => {
         'JEEPETA', '1C4RJFAG5FC123456', 'NEGRO', 'V6-3.6', 3600,
         'Sí', 'CO-2026-77', 'NO', 'NO', '', '', 'Usado, en buen estado'],
       ['2208.30.20', 'WHISKY', 120, 'Litros', 480, '', '', '', '', '',
-        '', '', '', '', '',
+        'IC58-013', '', '', '', '',
         'CO-99', '', 'X', 'no', '40%', 'RD$ 1,250.50', ''],
     ] });
     const { partidas, unmappedHeaders } = parsePartidas(buf);
     expect(unmappedHeaders).toEqual([]);
     expect(partidas[0]).toMatchObject({
       unidad: '1', valorFob: 28_500, marca: 'JEEP', modelo: 'GRAND CHEROKEE', anio: '2024', pesoKg: 2100, serial: 'SN-1',
+      // Not an IC58 type: kept as typed, and the SIGA export check flags it.
       vehiculo: { tipo: 'JEEPETA', chasis: '1C4RJFAG5FC123456', color: 'NEGRO', motor: 'V6-3.6', cc: 3600 },
       certificadoOrigen: true, certificadoOrigenNo: 'CO-2026-77', temporal: false, organico: false,
       descripcionAdicional: 'Usado, en buen estado',
@@ -168,26 +280,26 @@ describe('parsePartidas', () => {
     // A certificate number under "Certificado de Origen" means yes, with that number.
     expect(partidas[1]).toMatchObject({
       unidad: '10', certificadoOrigen: true, certificadoOrigenNo: 'CO-99', temporal: true, organico: false,
-      gradoAlcohol: 40, precioVentaMenor: 1250.5,
+      gradoAlcohol: 40, precioVentaMenor: 1250.5, vehiculo: { tipo: 'IC58-013' },
     });
   });
 
-  it('new files take the Settings exchange rate unless the sheet has its own', () => {
-    const buf = workbook({ S: [['Referencia', 'Partida'], ['R1', '0101.21.00']] });
-    expect(rowsToExpedientes(parseWorkbook(buf).rows, { tasaCambio: 60.92 })[0].valores.tasaCambio).toBe(60.92);
-    const conTasa = workbook({ S: [['Referencia', 'Tasa de cambio'], ['R1', 58.5]] });
-    expect(rowsToExpedientes(parseWorkbook(conTasa).rows, { tasaCambio: 60.92 })[0].valores.tasaCambio).toBe(58.5);
-  });
-
-  it('reads an Observación SIGA column, and defaults to the standard text', () => {
-    const buf = workbook({ S: [['Referencia', 'Observación SIGA'], ['R1', 'TEXTO DEL CLIENTE'], ['R2', '']] });
-    const [a, b] = rowsToExpedientes(parseWorkbook(buf).rows);
-    expect(a.declaracion.observacionSiga).toBe('TEXTO DEL CLIENTE');
-    expect(b.declaracion.observacionSiga).toBe('DECLARAMOS EN BASE A LA INFORMACIÓN PROPORCIONADA POR EL CLIENTE');
+  it('the estado de producto may come as code, number or name', () => {
+    const buf = workbook({ RENGLONES: [['Partida', 'DESCRIPCION', 'CodigoEstatusProducto'], ['1', 'a', 'IC04-002'], ['1', 'b', 2], ['1', 'c', 'usado'], ['1', 'd', '']] });
+    expect(parsePartidas(buf).partidas.map((p) => p.estadoProducto)).toEqual(['IC04-002', 'IC04-002', 'IC04-002', 'IC04-001']);
   });
 
   it('a "NO" in a yes/no column is no', () => {
-    const buf = workbook({ S: [['Partida', 'Descripción', 'Orgánico'], ['0101.21.00', 'caballo', 'NO'], ['0101.21.00', 'caballo', 'SI']] });
+    const buf = workbook({ RENGLONES: [['Partida', 'Descripción', 'Orgánico'], ['0101.21.00', 'caballo', 'NO'], ['0101.21.00', 'caballo', 'SI']] });
     expect(parsePartidas(buf).partidas.map((p) => p.organico)).toEqual([false, true]);
+  });
+});
+
+describe('CSV', () => {
+  it('a CSV has one unnamed sheet and is read as RENGLONES', () => {
+    const csv = new TextEncoder().encode('DOC. EMBARQUE,Partida,DESCRIPCION\nBL-9,4818.30.00,Servilletas\n');
+    const parsed = parseWorkbook(csv);
+    expect(parsed.hojasFaltantes).toEqual(['EXPEDIENTE']);
+    expect(parsed.rows[0].fields).toMatchObject({ docEmbarque: 'BL-9', descripcion: 'Servilletas' });
   });
 });

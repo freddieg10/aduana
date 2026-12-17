@@ -1,5 +1,5 @@
 import type { EntidadAduanal, Expediente } from '../types';
-import { TIPOS_DESPACHO, UNIDADES } from '../data/catalogos';
+import { TIPOS_DESPACHO, UNIDADES, findTipoVehiculo } from '../data/catalogos';
 import { normalizeDocumento, TIPO_DOCUMENTO_DEFAULT } from './documento';
 import { normalizarHs } from './preliquidacion';
 
@@ -16,7 +16,8 @@ export type ProblemaSiga =
   | { tipo: 'sinRenglones' }
   | { tipo: 'partida'; renglon: number; valor: string }
   | { tipo: 'unidad'; renglon: number; valor: string }
-  | { tipo: 'cantidad'; renglon: number };
+  | { tipo: 'cantidad'; renglon: number }
+  | { tipo: 'vehiculo'; renglon: number; valor: string };
 
 /** Digits an RNC and a cédula carry; passports and foreign tax ids vary. */
 const LONGITUD: Partial<Record<string, number>> = { RNC: 9, CED: 11 };
@@ -57,6 +58,8 @@ export function validarSiga(e: Expediente): ProblemaSiga[] {
     if (normalizarHs(p.codigoPartida).length !== 8) out.push({ tipo: 'partida', renglon, valor: p.codigoPartida || '—' });
     if (!UNIDADES.some((u) => u.codigo === p.unidad)) out.push({ tipo: 'unidad', renglon, valor: p.unidad || '—' });
     if (!(p.cantidad > 0)) out.push({ tipo: 'cantidad', renglon });
+    // SIGA takes the IC58 code; a name or an unknown value would not load.
+    if (p.vehiculo.tipo && !findTipoVehiculo(p.vehiculo.tipo)) out.push({ tipo: 'vehiculo', renglon, valor: p.vehiculo.tipo });
   });
   return out;
 }

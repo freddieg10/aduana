@@ -2,29 +2,30 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material';
 import { Download, Print } from '@mui/icons-material';
-import type { ReportePreliquidacion } from '../utils/preliquidacionReporte';
-import { generarPdfPreliquidacion } from '../utils/preliquidacionPdf';
 
 interface Props {
-  reporte: ReportePreliquidacion;
+  titulo: string;
   nombreArchivo: string;
+  /** Builds the PDF. Called once when the dialog opens: what it shows is what was asked for then. */
+  generar: () => Promise<Blob>;
   onClose: () => void;
 }
 
 /**
- * Renders the preliquidación to PDF and shows it in the browser's own viewer. Imprimir prints
- * that same PDF, so paper and file are identical; Descargar saves it.
+ * Shows a generated PDF in the browser's own viewer. Imprimir prints that same PDF, so paper and
+ * file are identical; Descargar saves it. Used by the preliquidación and the hoja de registro.
  */
-export default function PreliquidacionPdfDialog({ reporte, nombreArchivo, onClose }: Props) {
+export default function PdfPreviewDialog({ titulo, nombreArchivo, generar, onClose }: Props) {
   const { t } = useTranslation();
   const frameRef = useRef<HTMLIFrameElement>(null);
+  const generarAlAbrir = useRef(generar);
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState(false);
 
   useEffect(() => {
     let vivo = true;
     let creado: string | null = null;
-    generarPdfPreliquidacion(reporte, (k, o) => t(k, o))
+    generarAlAbrir.current()
       .then((blob) => {
         creado = URL.createObjectURL(blob);
         if (vivo) setUrl(creado); else URL.revokeObjectURL(creado);
@@ -34,7 +35,7 @@ export default function PreliquidacionPdfDialog({ reporte, nombreArchivo, onClos
       vivo = false;
       if (creado) URL.revokeObjectURL(creado);
     };
-  }, [reporte, t]);
+  }, []);
 
   const imprimir = () => {
     try {
@@ -48,22 +49,22 @@ export default function PreliquidacionPdfDialog({ reporte, nombreArchivo, onClos
 
   return (
     <Dialog open onClose={onClose} maxWidth="lg" fullWidth>
-      <DialogTitle>{t('preliq.vistaImpresion')}</DialogTitle>
+      <DialogTitle>{titulo}</DialogTitle>
       <DialogContent sx={{ height: '75vh', p: 0 }}>
-        {error && <Alert severity="error" sx={{ m: 2 }}>{t('preliq.errorPdf')}</Alert>}
+        {error && <Alert severity="error" sx={{ m: 2 }}>{t('common.errorPdf')}</Alert>}
         {!url && !error && (
           <Box sx={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 2 }}>
-            <CircularProgress size={24} /> {t('preliq.generandoPdf')}
+            <CircularProgress size={24} /> {t('common.generandoPdf')}
           </Box>
         )}
-        {url && <iframe ref={frameRef} src={url} title={t('preliq.vistaImpresion')} style={{ border: 0, width: '100%', height: '100%' }} />}
+        {url && <iframe ref={frameRef} src={url} title={titulo} style={{ border: 0, width: '100%', height: '100%' }} />}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>{t('common.close')}</Button>
         {url
-          ? <Button startIcon={<Download />} href={url} download={nombreArchivo}>{t('preliq.descargarPdf')}</Button>
-          : <Button startIcon={<Download />} disabled>{t('preliq.descargarPdf')}</Button>}
-        <Button variant="contained" startIcon={<Print />} disabled={!url} onClick={imprimir}>{t('preliq.imprimir')}</Button>
+          ? <Button startIcon={<Download />} href={url} download={nombreArchivo}>{t('common.descargarPdf')}</Button>
+          : <Button startIcon={<Download />} disabled>{t('common.descargarPdf')}</Button>}
+        <Button variant="contained" startIcon={<Print />} disabled={!url} onClick={imprimir}>{t('common.imprimir')}</Button>
       </DialogActions>
     </Dialog>
   );

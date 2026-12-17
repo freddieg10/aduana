@@ -83,7 +83,8 @@ export function reportePreliquidacion(f: ExpedienteFormData, calculo: Preliquida
     encabezado: {
       colecturia: f.declaracion.administracionNombre,
       regimen: f.regimenAduanero.nombre || findRegimen(f.regimenAduanero.codigo)?.nombre || f.regimenAduanero.codigo,
-      fechaDeclaracion: fmtDate(f.preliquidacion?.fecha ?? ahora),
+      // The declaration's own date once recorded in Info. Adicional; until then, when it was preliquidated.
+      fechaDeclaracion: fmtDate(f.informacionAdicional?.fechaDeclaracion || f.preliquidacion?.fecha || ahora),
       conocimientoEmbarque: f.declaracion.docEmbarque,
       importador: f.importador.nombre,
       importadorDocumento: documento(f.importador),

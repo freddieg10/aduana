@@ -1,7 +1,7 @@
 import { useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert, Box, Button, Card, CardContent, Checkbox, Chip, Divider, FormControlLabel, Grid,
+  Alert, Box, Button, Card, CardContent, Chip, Grid,
   LinearProgress, Step, StepLabel, Stepper, Table, TableBody, TableCell, TableHead, TableRow, Typography,
 } from '@mui/material';
 import { ArrowBack } from '@mui/icons-material';
@@ -42,7 +42,7 @@ export default function ClientPortalDetailPage() {
   }
 
   const d = expediente.declaracion;
-  const progress = computeProgress(expediente.checklist);
+  const progress = computeProgress(expediente.status);
   const activeStep = STATUS_ORDER.indexOf(expediente.status);
 
   return (
@@ -57,7 +57,7 @@ export default function ClientPortalDetailPage() {
         <CardContent>
           <Typography variant="h6" gutterBottom>{t('portal.statusTimeline')}</Typography>
           <Box sx={{ overflowX: 'auto' }}>
-            <Stepper activeStep={activeStep} alternativeLabel sx={{ minWidth: 900 }}>
+            <Stepper activeStep={activeStep} alternativeLabel sx={{ minWidth: 1100 }}>
               {STATUS_ORDER.map((s) => (
                 <Step key={s} completed={STATUS_ORDER.indexOf(s) < activeStep || expediente.status === ExpedienteStatus.Completo}>
                   <StepLabel>{t(`status.${s}`)}</StepLabel>
@@ -149,18 +149,9 @@ export default function ClientPortalDetailPage() {
         <Grid size={{ xs: 12, md: 5 }}>
           <Card sx={{ mb: 3 }}>
             <CardContent>
-              <Typography variant="h6" gutterBottom>{t('expediente.checklist')}</Typography>
-              <Typography variant="body2" color="text.secondary">{progress}%</Typography>
-              <LinearProgress variant="determinate" value={progress} sx={{ mb: 2, height: 8, borderRadius: 4 }} />
-              {expediente.checklist.map((item) => (
-                <Box key={item.id}>
-                  <FormControlLabel
-                    control={<Checkbox checked={item.completed} disabled />}
-                    label={<Typography variant="body2" sx={{ textDecoration: item.completed ? 'line-through' : 'none' }}>{item.label}</Typography>}
-                  />
-                  <Divider />
-                </Box>
-              ))}
+              <Typography variant="h6" gutterBottom>{t('expediente.progress')}</Typography>
+              <Typography variant="body2" color="text.secondary">{t(`status.${expediente.status}`)} — {progress}%</Typography>
+              <LinearProgress variant="determinate" value={progress} sx={{ mt: 1, height: 8, borderRadius: 4 }} />
             </CardContent>
           </Card>
 

@@ -1,21 +1,25 @@
 import { ExpedienteStatus } from '../types';
 import type { Expediente, ExpedienteFormData, TipoExpediente } from '../types';
-import { AGENTE_ADUANAL_DEFAULT, REMARK_ESTANDAR, TASA_CAMBIO_DEFAULT } from '../data/catalogos';
+import { AGENTE_ADUANAL_DEFAULT, REMARK_ESTANDAR, TASA_CAMBIO_DEFAULT, TIPO_DESPACHO_DEFAULT } from '../data/catalogos';
 import { emptyInformacionAdicional } from '../store/expedientesStore';
 
 /**
- * A blank form for a new expediente of the given type. The exchange rate comes from Settings
- * (the caller passes it); each expediente can then change its own.
+ * A blank form for a new expediente of the given type. The exchange rate and the SIGA remark
+ * come from Settings (the caller passes them); each expediente can then change its own.
  */
-export const emptyFormData = (tipoExpediente: TipoExpediente, tasaCambio = TASA_CAMBIO_DEFAULT): ExpedienteFormData => ({
+export const emptyFormData = (
+  tipoExpediente: TipoExpediente,
+  tasaCambio = TASA_CAMBIO_DEFAULT,
+  observacionSiga = REMARK_ESTANDAR,
+): ExpedienteFormData => ({
   reference: '',
   tipoExpediente,
   status: ExpedienteStatus.Registrado,
   declaracion: {
-    idSecuencia: '', eta: '', tipoDespacho: '', administracionCodigo: '', administracionNombre: '',
+    idSecuencia: '', eta: '', tipoDespacho: TIPO_DESPACHO_DEFAULT, administracionCodigo: '', administracionNombre: '',
     noDeclaracion: '', docEmbarque: '', depositoDestino: '', puertoEntrada: '',
     paisProcedenciaCodigo: '', paisProcedenciaNombre: '', facturaComercialNo: '',
-    observacionSiga: REMARK_ESTANDAR,
+    observacionSiga,
   },
   importador: { codigo: '', nombre: '' },
   agenteAduanal: { ...AGENTE_ADUANAL_DEFAULT },

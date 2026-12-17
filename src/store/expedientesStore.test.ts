@@ -36,7 +36,8 @@ describe('migrateExpediente', () => {
     expect(migrateExpediente(decl('ANTICIPADO')).declaracion.tipoDespacho).toBe('NO MANIFIESTO');
     expect(migrateExpediente(decl('NO MANIFIESTO')).declaracion.tipoDespacho).toBe('NO MANIFIESTO');
     expect(migrateExpediente(decl('CENTRO LOGISTICO')).declaracion.tipoDespacho).toBe('CENTRO LOGISTICO');
-    expect(migrateExpediente(decl('')).declaracion.tipoDespacho).toBe('');
+    // Required since v11: a blank one takes the default.
+    expect(migrateExpediente(decl('')).declaracion.tipoDespacho).toBe('GENERAL');
   });
 
   it('rewrites legacy importer codes to the client RNC', () => {
@@ -105,12 +106,37 @@ describe('migrateExpediente', () => {
   });
 });
 
+describe('migrateExpediente v11', () => {
+  const base = { id: '12', reference: 'R12', observaciones: [], digitador: '', gestor: '' };
+
+  it('drops the checklist: progress now follows the status', () => {
+    const out = migrateExpediente({ ...base, status: 'verificado', checklist: [{ id: 'c', label: 'x', completed: true, completedAt: null }] });
+    expect('checklist' in out).toBe(false);
+    expect(out.status).toBe('verificado');
+  });
+
+  it('renames the old verification status and keeps the others', () => {
+    expect(migrateExpediente({ ...base, status: 'proceso_verificacion' }).status).toBe('en_verificacion');
+    expect(migrateExpediente({ ...base, status: 'pre_liquidado' }).status).toBe('pre_liquidado');
+  });
+
+  it('adds the document-reception and declaration dates to Info. Adicional', () => {
+    const out = migrateExpediente({ ...base, informacionAdicional: { manifiestoNo: 'M-1' } });
+    expect(out.informacionAdicional).toMatchObject({ manifiestoNo: 'M-1', fechaRecepcionDocumentos: '', fechaDeclaracion: '' });
+  });
+
+  it('turns renglón vehicle types into IC58 codes', () => {
+    const out = migrateExpediente({ ...base, partidas: [{ id: 'a', vehiculo: { tipo: 'MOTOCICLETA' } }] });
+    expect(out.partidas[0].vehiculo.tipo).toBe('IC58-027');
+  });
+});
+
 describe('expedientes store: FOB and CIF are never typed in', () => {
   it('recomputes them on create and update', () => {
     const store = useExpedientesStore.getState();
     const base = { ...emptyFormData('importacion', 60.92), declaracion: { ...emptyFormData('importacion').declaracion, docEmbarque: 'BL-X' } };
     const creado = store.create({
-      ...base, checklist: [], observaciones: [], assignedUserId: '',
+      ...base, observaciones: [], assignedUserId: '',
       valores: { ...base.valores, valorFobTotal: 1, seguro: 2, flete: 3, otros: 0, valorCifTotal: 1 },
       partidas: [withDerived({ ...emptyPartida(), valorFob: 1000, cantidad: 10 })],
     });

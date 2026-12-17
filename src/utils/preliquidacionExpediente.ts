@@ -1,5 +1,4 @@
-import { ExpedienteStatus } from '../types';
-import type { ExpedienteStatus as Status, Partida, PreliquidacionExpediente, TasasPartida, TasasRenglon } from '../types';
+import type { Partida, PreliquidacionExpediente, TasasPartida, TasasRenglon } from '../types';
 import type { Arancel } from '../data/arancel';
 import { SIN_IMPUESTOS, normalizarHs } from './preliquidacion';
 import { sugerirTasas, type MontosIsc } from './tasas';
@@ -33,14 +32,8 @@ export function estadoRenglon(p: Partida, pre: PreliquidacionExpediente | null):
   return pre?.tasas[p.id] ? 'codigoCambio' : 'pendiente';
 }
 
-/** Statuses a file can be in before its taxes are known; Preliquidar moves them forward. */
-const ANTES_DE_PRELIQUIDAR: Status[] = [
-  ExpedienteStatus.Registrado, ExpedienteStatus.Manifestado, ExpedienteStatus.PendienteInfo,
-];
-
 export interface ResultadoPreliquidar {
   preliquidacion: PreliquidacionExpediente;
-  status: Status;
   /** Lines whose code is not an arancel subpartida; they keep no rates until entered by hand. */
   noEnArancel: Partida[];
 }
@@ -48,11 +41,11 @@ export interface ResultadoPreliquidar {
 /**
  * "Preliquidar": fills the rates of every line that has none for its current code, keeping the
  * ones already frozen (manual edits included). `restablecer` re-reads every line from the
- * arancel instead. Lines that were removed lose their stored rates. The status moves to
- * pre-liquidado only when every line ended up with rates.
+ * arancel instead. Lines that were removed lose their stored rates. The status is not touched:
+ * moving a file to Pre-liquidado is the digitador's decision (Freddie, 2026-12-17).
  */
 export function aplicarPreliquidacion(
-  e: { partidas: Partida[]; preliquidacion: PreliquidacionExpediente | null; status: Status },
+  e: { partidas: Partida[]; preliquidacion: PreliquidacionExpediente | null },
   arancel: Arancel,
   montos: MontosIsc,
   ahora: Date,
@@ -67,12 +60,7 @@ export function aplicarPreliquidacion(
     if (s) tasas[p.id] = { codigoPartida: p.codigoPartida, tasas: s.tasas, manual: false };
     else noEnArancel.push(p);
   }
-  const completa = noEnArancel.length === 0 && e.partidas.length > 0;
-  return {
-    preliquidacion: { fecha: ahora.toISOString(), tasas },
-    status: completa && ANTES_DE_PRELIQUIDAR.includes(e.status) ? ExpedienteStatus.PreLiquidado : e.status,
-    noEnArancel,
-  };
+  return { preliquidacion: { fecha: ahora.toISOString(), tasas }, noEnArancel };
 }
 
 /**

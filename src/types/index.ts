@@ -1,10 +1,3 @@
-export interface ChecklistItem {
-  id: string;
-  label: string;
-  completed: boolean;
-  completedAt: string | null;
-}
-
 // --- Observaciones (timeline entries) ---
 
 export interface Observacion {
@@ -175,6 +168,7 @@ export interface PreliquidacionExpediente {
 
 /** Vehicle detail, only filled for vehicle tariff lines. Maps to the Vehicle* DUA fields. */
 export interface VehiculoPartida {
+  /** SIGA vehicle type code (IC58-xxx, `TIPOS_VEHICULO`); SIGA takes the code, not the name. */
   tipo: string;
   chasis: string;
   color: string;
@@ -222,6 +216,10 @@ export interface Partida {
  * header does not cover (transport, manifest, actual arrival).
  */
 export interface InformacionAdicional {
+  /** Date the client's documents were received (YYYY-MM-DD). */
+  fechaRecepcionDocumentos: string;
+  /** Date of the declaration (YYYY-MM-DD); the DUA's DeclarationDate when set. */
+  fechaDeclaracion: string;
   transportistaCodigo: string;    // TransportCompanyCode
   transportistaNombre: string;
   transporteNacionalidad: string; // TransportNationality (ISO 3166-1 numeric)
@@ -235,16 +233,22 @@ export interface InformacionAdicional {
 
 // --- Main Expediente ---
 
+/**
+ * The lifecycle, in order: the order is the progress (Registrado 0% … Completo 100%, see
+ * `computeProgress`). From Presentado on, a file needs its No. Declaración.
+ */
 export const ExpedienteStatus = {
-  Registrado:          'registrado',
-  Manifestado:         'manifestado',
-  PendienteInfo:       'pendiente_info',
-  PreLiquidado:        'pre_liquidado',
-  Presentado:          'presentado',
-  ProcesoVerificacion: 'proceso_verificacion',
-  Verificado:          'verificado',
-  Despacho:            'despacho',
-  Completo:            'completo',
+  Registrado:            'registrado',
+  Manifestado:           'manifestado',
+  PendienteInfo:         'pendiente_info',
+  EnEsperaAprobaciones:  'en_espera_aprobaciones',
+  PreLiquidado:          'pre_liquidado',
+  Presentado:            'presentado',
+  EnVerificacion:        'en_verificacion',
+  Verificado:            'verificado',
+  EnEsperaPagoImpuestos: 'en_espera_pago_impuestos',
+  Despacho:              'despacho',
+  Completo:              'completo',
 } as const;
 
 export type ExpedienteStatus = typeof ExpedienteStatus[keyof typeof ExpedienteStatus];
@@ -256,7 +260,6 @@ export interface Expediente {
   reference: string;
   tipoExpediente: TipoExpediente;
   status: ExpedienteStatus;
-  checklist: ChecklistItem[];
 
   // Declaración
   declaracion: Declaracion;
@@ -305,7 +308,7 @@ export interface Expediente {
 /** Everything the user edits in the create/detail form. */
 export type ExpedienteFormData = Omit<
   Expediente,
-  'id' | 'createdAt' | 'updatedAt' | 'checklist' | 'observaciones' | 'assignedUserId'
+  'id' | 'createdAt' | 'updatedAt' | 'observaciones' | 'assignedUserId'
 >;
 
 // --- Relacionados (master data) ---

@@ -1,15 +1,17 @@
 import * as XLSX from 'xlsx';
 import { ExpedienteStatus } from '../types';
-import type { Partida, TipoDocumento, TipoExpediente } from '../types';
+import type { Cliente, EntidadAduanal, Partida, TipoDocumento, TipoExpediente } from '../types';
 import { emptyInformacionAdicional, type NewExpediente } from '../store/expedientesStore';
 import {
-  ADMINISTRACIONES, AGENTE_ADUANAL_DEFAULT, ESTADOS_PRODUCTO, PAIS_RD, TASA_CAMBIO_DEFAULT, TIPOS_DOCUMENTO, makeDefaultChecklist,
-  findAdministracion, findRegimen, unidadSiga, REMARK_ESTANDAR,
+  ADMINISTRACIONES, AGENTE_ADUANAL_DEFAULT, ESTADOS_PRODUCTO, PAIS_RD, TASA_CAMBIO_DEFAULT, TIPOS_DESPACHO, TIPOS_DOCUMENTO,
+  TIPO_DESPACHO_DEFAULT, findAdministracion, findRegimen, tipoVehiculoSiga, unidadSiga, REMARK_ESTANDAR,
 } from '../data/catalogos';
-import { TIPO_DOCUMENTO_DEFAULT } from './documento';
+import { TIPO_DOCUMENTO_DEFAULT, clienteToEntidad, normalizeDocumento } from './documento';
 import { emptyPartida, withDerived } from './partida';
 import { findCountryByName } from '../data/countries';
 import { parseLegacyNotes } from './observaciones';
+import { ESTADO_LEGACY, NOMBRES_ESTADO, estadoPermitido } from './estados';
+import { HOJA_EXPEDIENTE, HOJA_RENGLONES } from './planilla';
 
 /* ------------------------------------------------------------------ */
 /* Header normalisation                                                */
@@ -32,7 +34,7 @@ export function normalizeHeader(h: unknown): string {
 export type FieldKey =
   | 'reference' | 'tipoExpediente' | 'status' | 'digitador' | 'gestor' | 'notes'
   | 'observacionSiga' | 'eta' | 'tipoDespacho' | 'administracionCodigo' | 'administracionNombre'
-  | 'noDeclaracion' | 'docEmbarque' | 'depositoDestino' | 'puertoEntrada'
+  | 'noDeclaracion' | 'fechaDeclaracion' | 'fechaRecepcionDocumentos' | 'docEmbarque' | 'depositoDestino' | 'puertoEntrada'
   | 'paisProcedenciaCodigo' | 'paisProcedenciaNombre' | 'facturaComercialNo'
   | 'importadorCodigo' | 'importadorNombre' | 'importadorTipoDoc' | 'agenteCodigo' | 'agenteNombre'
   | 'consignatarioCodigo' | 'consignatarioNombre' | 'compradorCodigo' | 'compradorNombre'
@@ -63,13 +65,15 @@ const FIELD_ALIASES: Record<FieldKey, string[]> = {
   tipoDespacho: ['tipodespacho', 'tipodedespacho', 'despacho'],
   administracionCodigo: ['administracioncodigo', 'codigoadministracion', 'codadministracion', 'codadmin', 'administracioncod'],
   administracionNombre: ['administracionnombre', 'administracion', 'nombreadministracion', 'aduana'],
-  noDeclaracion: ['nodeclaracion', 'numerodeclaracion', 'declaracion', 'numdeclaracion', 'nodedeclaracion'],
+  noDeclaracion: ['nodeclaracion', 'numerodeclaracion', 'declaracion', 'numdeclaracion', 'nodedeclaracion', 'numerodedeclaracion'],
+  fechaDeclaracion: ['fechadeclaracion', 'fechadedeclaracion', 'fechadeladeclaracion', 'declarationdate'],
+  fechaRecepcionDocumentos: ['fecharecepciondocumentos', 'fechaderecepciondocumentos', 'fechaderecepciondedocumentos', 'fecharecepcion', 'recepciondocumentos', 'fecharecepciondocs'],
   docEmbarque: ['docembarque', 'documentoembarque', 'documentodeembarque', 'bl', 'billoflading', 'conocimientodeembarque', 'guia'],
   depositoDestino: ['depositodestino', 'deposito', 'depositodedestino', 'almacen'],
   puertoEntrada: ['puertoentrada', 'puertodeentrada', 'puerto'],
   paisProcedenciaCodigo: ['paisprocedenciacodigo', 'codigopaisprocedencia', 'codpaisprocedencia', 'codpais', 'codigopais'],
   paisProcedenciaNombre: ['paisprocedencianombre', 'paisprocedencia', 'paisdeprocedencia', 'procedencia', 'pais'],
-  facturaComercialNo: ['facturacomercialno', 'facturacomercial', 'nofacturacomercial', 'factura'],
+  facturaComercialNo: ['facturacomercialno', 'facturacomercial', 'nofacturacomercial'],
 
   importadorCodigo: ['importadorcodigo', 'codigoimportador', 'codimportador', 'clientecodigo', 'codigocliente', 'codcliente', 'rnc', 'rncimportador', 'documentoimportador'],
   importadorNombre: ['importadornombre', 'importador', 'nombreimportador', 'cliente', 'nombrecliente'],
@@ -117,21 +121,22 @@ const FIELD_ALIASES: Record<FieldKey, string[]> = {
   paisOrigen: ['paisorigen', 'paisdeorigen', 'origen', 'origin', 'countryoforigin'],
   valorFob: ['valorfob', 'fob', 'valor', 'fobvalue', 'total'],
   unitario: ['unitario', 'preciounitario', 'valorunitario', 'unitprice', 'precio'],
-  facturaDva: ['facturadva', 'dva', 'facturarenglon'],
+  // The planilla's FACTURA column is per renglón (Factura_DVA in the table it came from).
+  facturaDva: ['facturadva', 'factura', 'dva', 'facturarenglon'],
   codigoProducto: ['codigoproducto', 'codproducto', 'codprod', 'productcode', 'sku'],
   marca: ['marca', 'brand', 'brandname'],
   modelo: ['modelo', 'model', 'modelname'],
-  estadoProducto: ['estadoproducto', 'estado', 'condicion', 'productstatus'],
-  anio: ['anio', 'ano', 'year', 'productyear'],
-  serial: ['serial', 'numeroserie', 'serialno', 'noserie'],
-  especificacion: ['especificacion', 'specification', 'especificaciones'],
+  estadoProducto: ['estadoproducto', 'codigoestatusproducto', 'estatusproducto', 'estado', 'condicion', 'productstatus'],
+  anio: ['anio', 'ano', 'productoano', 'year', 'productyear'],
+  serial: ['serial', 'numeroserialproducto', 'serialproducto', 'numeroserie', 'serialno', 'noserie'],
+  especificacion: ['especificacion', 'especificacionproducto', 'specification', 'especificaciones'],
   pesoKg: ['pesokg', 'peso', 'pesorenglon', 'pesoproducto', 'pesolinea', 'weight'],
   descripcionAdicional: ['descripcionadicional', 'descripcionproducto', 'productdescription', 'descripciondetallada', 'descripcion2'],
   temporal: ['temporal', 'productotemporal', 'tempproductyn', 'tempproduct'],
   certificadoOrigen: ['certificadoorigen', 'certificadodeorigen', 'certorigen', 'tienecertificadoorigen', 'certificateorignyn', 'certificateoriginyn'],
   certificadoOrigenNo: ['certificadoorigenno', 'nocertificadoorigen', 'numerocertificadoorigen', 'nocertificadodeorigen', 'numerocertificadodeorigen', 'certificateoriginno', 'nocertificado', 'numerocertificado'],
   gradoAlcohol: ['gradoalcohol', 'gradoalcoholico', 'gradodealcohol', 'grado', 'alcohol', 'gradealcohol'],
-  precioVentaMenor: ['precioventamenor', 'precioventaalpormenor', 'preciodeventaalpormenor', 'precioalpormenor', 'precioventa', 'preciodeventa', 'pvp', 'customersalesprice', 'preciominorista'],
+  precioVentaMenor: ['precioventamenor', 'precioventacliente', 'precioventaalpormenor', 'preciodeventaalpormenor', 'precioalpormenor', 'precioventa', 'preciodeventa', 'pvp', 'customersalesprice', 'preciominorista'],
   vehiculoTipo: ['vehiculotipo', 'tipovehiculo', 'tipodevehiculo', 'vehicletype'],
   vehiculoChasis: ['vehiculochasis', 'chasis', 'chassis', 'nochasis', 'numerochasis', 'numerodechasis', 'vin', 'vehiclechassis'],
   vehiculoColor: ['vehiculocolor', 'color', 'colorvehiculo', 'vehiclecolor'],
@@ -162,15 +167,31 @@ export interface ParsedRow {
   rowNumber: number;
 }
 
+/** The EXPEDIENTE sheet: header values given as CAMPO / VALOR pairs. */
+export interface CabeceraPlanilla {
+  fields: Partial<Record<FieldKey, string | number | boolean>>;
+  /** CAMPO -> field key, for the campos that were recognised. */
+  mapping: Record<string, FieldKey>;
+  /** Campos nobody recognised, with their values. */
+  extra: Record<string, unknown>;
+}
+
 export interface ParsedWorkbook {
+  /** One per non-empty row of the RENGLONES sheet. */
   rows: ParsedRow[];
-  /** Original headers in order of first appearance, across all sheets. */
+  /** RENGLONES headers in order. */
   headers: string[];
-  /** Original headers that no alias matched. */
+  /** RENGLONES headers and EXPEDIENTE campos that no alias matched. */
   unmappedHeaders: string[];
   /** Original header -> field key, for the columns that were recognised. */
   mapping: Record<string, FieldKey>;
+  /** The sheets that were read, as the workbook names them. */
   sheets: string[];
+  cabecera: CabeceraPlanilla;
+  /** Of RENGLONES and EXPEDIENTE, the ones the workbook lacks. Without RENGLONES nothing imports. */
+  hojasFaltantes: string[];
+  /** Sheets present in the workbook but not read. */
+  hojasIgnoradas: string[];
 }
 
 function cellToDate(v: unknown): string {
@@ -188,7 +209,7 @@ function cellToDate(v: unknown): string {
   return isNaN(d.getTime()) ? s : d.toISOString().slice(0, 10);
 }
 
-const DATE_FIELDS = new Set<FieldKey>(['eta', 'fechaFactura']);
+const DATE_FIELDS = new Set<FieldKey>(['eta', 'fechaFactura', 'fechaDeclaracion', 'fechaRecepcionDocumentos']);
 const NUMBER_FIELDS = new Set<FieldKey>([
   'valorFactura', 'tasaCambio', 'valorFobTotal', 'seguro', 'flete', 'otros', 'valorCifTotal',
   'pesoBrutoKg', 'pesoNetoKg', 'cantidad', 'valorFob', 'unitario',
@@ -210,62 +231,93 @@ function coerce(key: FieldKey, v: unknown): string | number | boolean {
 }
 
 /**
- * Reads every sheet of a workbook and every column of every row. Recognised columns
- * land in `fields`; anything else is preserved in `extra` so nothing is silently dropped.
- */
-/**
  * A CSV saved as UTF-8 without a byte-order mark is read by SheetJS as Windows-1252, so
  * "ESPAÑA" arrived as "ESPAÃ…A" and matched no country. Text files that are valid UTF-8 are
  * decoded as such first; xlsx/xls (zip and OLE containers) and real Latin-1 files are untouched.
  */
-function leerLibro(data: ArrayBuffer | Uint8Array): XLSX.WorkBook {
+function leerLibro(data: ArrayBuffer | Uint8Array): { wb: XLSX.WorkBook; texto: boolean } {
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
   const binario = (bytes[0] === 0x50 && bytes[1] === 0x4b) || (bytes[0] === 0xd0 && bytes[1] === 0xcf);
   if (!binario) {
     try {
       const texto = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-      return XLSX.read(texto.replace(/^\uFEFF/, ''), { type: 'string', cellDates: true });
+      return { wb: XLSX.read(texto.replace(/^\uFEFF/, ''), { type: 'string', cellDates: true }), texto: true };
     } catch {
       // not UTF-8: let SheetJS apply its own code page
     }
   }
-  return XLSX.read(bytes, { type: 'array', cellDates: true });
+  return { wb: XLSX.read(bytes, { type: 'array', cellDates: true }), texto: !binario };
 }
 
-export function parseWorkbook(data: ArrayBuffer | Uint8Array, opts: { sheets?: string[] } = {}): ParsedWorkbook {
-  const wb = leerLibro(data);
-  const sheetNames = opts.sheets ?? wb.SheetNames;
-  const rows: ParsedRow[] = [];
-  const headers: string[] = [];
-  const mapping: Record<string, FieldKey> = {};
-  const unmapped = new Set<string>();
+const esHoja = (nombre: string, hoja: string) => normalizeHeader(nombre) === normalizeHeader(hoja);
 
-  for (const name of sheetNames) {
-    const ws = wb.Sheets[name];
-    if (!ws) continue;
-    const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '' });
-    json.forEach((raw, i) => {
-      const row: ParsedRow = { fields: {}, extra: {}, sheet: name, rowNumber: i + 2 };
-      let hasValue = false;
-      for (const [header, value] of Object.entries(raw)) {
-        if (header.startsWith('__EMPTY')) continue;
-        if (!headers.includes(header)) headers.push(header);
-        if (value !== '' && value !== null && value !== undefined) hasValue = true;
-        const key = resolveHeader(header);
-        if (key) {
-          mapping[header] = key;
-          // First alias wins if two columns map to the same field.
-          if (row.fields[key] === undefined || row.fields[key] === '') row.fields[key] = coerce(key, value);
-        } else {
-          unmapped.add(header);
-          row.extra[header] = value;
-        }
+/** RENGLONES: one renglón per row, one field per column. */
+function leerRenglones(ws: XLSX.WorkSheet, sheet: string, out: Pick<ParsedWorkbook, 'rows' | 'headers' | 'mapping'>, unmapped: Set<string>) {
+  const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '' });
+  json.forEach((raw, i) => {
+    const row: ParsedRow = { fields: {}, extra: {}, sheet, rowNumber: i + 2 };
+    let hasValue = false;
+    for (const [header, value] of Object.entries(raw)) {
+      if (header.startsWith('__EMPTY')) continue;
+      if (!out.headers.includes(header)) out.headers.push(header);
+      if (value !== '' && value !== null && value !== undefined) hasValue = true;
+      const key = resolveHeader(header);
+      if (key) {
+        out.mapping[header] = key;
+        // First alias wins if two columns map to the same field.
+        if (row.fields[key] === undefined || row.fields[key] === '') row.fields[key] = coerce(key, value);
+      } else {
+        unmapped.add(header);
+        row.extra[header] = value;
       }
-      if (hasValue) rows.push(row);
-    });
-  }
+    }
+    if (hasValue) out.rows.push(row);
+  });
+}
 
-  return { rows, headers, unmappedHeaders: [...unmapped], mapping, sheets: sheetNames };
+/** EXPEDIENTE: a CAMPO / VALOR list, read down the first two columns. */
+function leerCabecera(ws: XLSX.WorkSheet, unmapped: Set<string>): CabeceraPlanilla {
+  const cabecera: CabeceraPlanilla = { fields: {}, mapping: {}, extra: {} };
+  const filas = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' });
+  filas.forEach((fila, i) => {
+    const campo = String(fila[0] ?? '').trim();
+    const valor = fila[1];
+    if (!campo || (i === 0 && normalizeHeader(campo) === 'campo')) return;
+    const key = resolveHeader(campo);
+    if (!key) {
+      unmapped.add(campo);
+      cabecera.extra[campo] = valor;
+      return;
+    }
+    cabecera.mapping[campo] = key;
+    if (valor !== '' && valor !== null && valor !== undefined && cabecera.fields[key] === undefined) cabecera.fields[key] = coerce(key, valor);
+  });
+  return cabecera;
+}
+
+/**
+ * Reads the standard planilla (see `planilla.ts`): only the sheets named RENGLONES and
+ * EXPEDIENTE, matched without regard to case or accents. Every other sheet is listed in
+ * `hojasIgnoradas` and not read. A CSV has a single unnamed sheet and is read as RENGLONES.
+ * Recognised columns land in `fields`; anything else is kept in `extra` and reported, so
+ * nothing is silently dropped.
+ */
+export function parseWorkbook(data: ArrayBuffer | Uint8Array): ParsedWorkbook {
+  const { wb, texto } = leerLibro(data);
+  const hojaRenglones = texto ? wb.SheetNames[0] : wb.SheetNames.find((n) => esHoja(n, HOJA_RENGLONES));
+  const hojaExpediente = wb.SheetNames.find((n) => esHoja(n, HOJA_EXPEDIENTE));
+  const out: ParsedWorkbook = {
+    rows: [], headers: [], unmappedHeaders: [], mapping: {},
+    sheets: [hojaRenglones, hojaExpediente].filter((n): n is string => Boolean(n)),
+    cabecera: { fields: {}, mapping: {}, extra: {} },
+    hojasFaltantes: [!hojaRenglones && HOJA_RENGLONES, !hojaExpediente && HOJA_EXPEDIENTE].filter((n): n is string => Boolean(n)),
+    hojasIgnoradas: wb.SheetNames.filter((n) => n !== hojaRenglones && n !== hojaExpediente),
+  };
+  const unmapped = new Set<string>();
+  if (hojaRenglones) leerRenglones(wb.Sheets[hojaRenglones], hojaRenglones, out, unmapped);
+  if (hojaExpediente) out.cabecera = leerCabecera(wb.Sheets[hojaExpediente], unmapped);
+  out.unmappedHeaders = [...unmapped];
+  return out;
 }
 
 /* ------------------------------------------------------------------ */
@@ -305,9 +357,10 @@ const esSiNo = (v: unknown) => typeof v === 'boolean' || typeof v === 'number' |
 export function rowToPartida(row: ParsedRow): Partida {
   const f = row.fields;
   const base = emptyPartida();
-  const estado = ESTADOS_PRODUCTO.find(
-    (e) => e.codigo === str(f.estadoProducto).toUpperCase() || e.nombre === str(f.estadoProducto).toUpperCase(),
-  );
+  // The estado may come as its code (IC04-002), its number (2) or its name (USADO).
+  const estadoRaw = str(f.estadoProducto).trim().toUpperCase();
+  const estadoCodigo = /^\d{1,3}$/.test(estadoRaw) ? `IC04-${estadoRaw.padStart(3, '0')}` : estadoRaw;
+  const estado = ESTADOS_PRODUCTO.find((e) => e.codigo === estadoCodigo || e.nombre === estadoRaw);
   // A "certificado de origen" column may hold Sí/No or the certificate number itself.
   const cert = f.certificadoOrigen;
   const certNo = str(f.certificadoOrigenNo).trim() || (cert !== undefined && !esSiNo(cert) ? str(cert).trim() : '');
@@ -337,7 +390,7 @@ export function rowToPartida(row: ParsedRow): Partida {
     gradoAlcohol: numero(f.gradoAlcohol),
     precioVentaMenor: numero(f.precioVentaMenor),
     vehiculo: {
-      tipo: str(f.vehiculoTipo),
+      tipo: tipoVehiculoSiga(str(f.vehiculoTipo)),
       chasis: str(f.vehiculoChasis),
       color: str(f.vehiculoColor),
       motor: str(f.vehiculoMotor),
@@ -346,10 +399,70 @@ export function rowToPartida(row: ParsedRow): Partida {
   });
 }
 
+/** A status given as its value ("pendiente_info"), its name ("EN VERIFICACION") or an old value. */
 function normalizeStatus(v: unknown): ExpedienteStatus {
   const s = normalizeHeader(v);
-  const found = Object.values(ExpedienteStatus).find((st) => normalizeHeader(st) === s);
-  return found ?? ExpedienteStatus.Registrado;
+  if (!s) return ExpedienteStatus.Registrado;
+  const found = Object.values(ExpedienteStatus).find((st) => normalizeHeader(st) === s || normalizeHeader(NOMBRES_ESTADO[st]) === s);
+  const legacy = Object.entries(ESTADO_LEGACY).find(([viejo]) => normalizeHeader(viejo) === s)?.[1];
+  return found ?? legacy ?? ExpedienteStatus.Registrado;
+}
+
+/** A tipo de despacho given as its name or its IC38 code; blank is the default, GENERAL. */
+function normalizeTipoDespacho(v: unknown): string {
+  const s = str(v).trim();
+  if (!s) return TIPO_DESPACHO_DEFAULT;
+  const hit = TIPOS_DESPACHO.find((t) => (t.codigo && t.codigo === s.toUpperCase()) || normalizeHeader(t.nombre) === normalizeHeader(s));
+  return hit?.nombre ?? s.toUpperCase();
+}
+
+/**
+ * The administración from a code (10030, or 406 for 00406), a name ("Haina Oriental") or both
+ * ("ADMINISTRACION HAINA ORIENTAL (10030)").
+ */
+function resolverAdministracion(codigoRaw: string, nombreRaw: string): { codigo: string; nombre: string } {
+  const codigoConocido = (v: string) => {
+    const d = v.trim();
+    return /^\d{1,5}$/.test(d) && findAdministracion(d.padStart(5, '0')) ? d.padStart(5, '0') : undefined;
+  };
+  const enTexto = nombreRaw.match(/\b\d{3,5}\b/g)?.map(codigoConocido).find(Boolean);
+  const codigo = codigoConocido(codigoRaw) ?? codigoRaw.trim();
+  const desdeNombre = codigo ? undefined : codigoConocido(nombreRaw) ?? enTexto ?? findAdministracionByName(nombreRaw);
+  const final = codigo || desdeNombre || '';
+  return { codigo: final, nombre: findAdministracion(final)?.nombre ?? nombreRaw.trim().toUpperCase() };
+}
+
+/**
+ * The importador from the sheet. The planilla's IMPORTADOR may hold the RNC or the name: a
+ * registered cliente matching either fills the whole party (type, number, name, country); an
+ * unregistered number is taken as the document and anything else as the name.
+ */
+function resolverImportador(f: ParsedRow['fields'], clientes: Cliente[]): EntidadAduanal {
+  const codigo = str(f.importadorCodigo).trim();
+  const nombre = str(f.importadorNombre).trim();
+  const tipoDocRaw = str(f.importadorTipoDoc).toUpperCase().trim();
+  const tipoDocumento = (TIPOS_DOCUMENTO as string[]).includes(tipoDocRaw) ? (tipoDocRaw as TipoDocumento) : TIPO_DOCUMENTO_DEFAULT;
+  const porDocumento = (v: string) => (normalizeDocumento(v) ? clientes.find((c) => normalizeDocumento(c.documento) === normalizeDocumento(v)) : undefined);
+  const cliente = porDocumento(codigo)
+    ?? (codigo ? undefined : porDocumento(nombre))
+    ?? (nombre ? clientes.find((c) => normalizeHeader(c.nombre) === normalizeHeader(nombre)) : undefined);
+  if (cliente) return clienteToEntidad(cliente);
+  if (!codigo && /^[\d\s-]+$/.test(nombre)) return { codigo: nombre, nombre: '', tipoDocumento, paisDocumento: PAIS_RD };
+  return { codigo, nombre, tipoDocumento, paisDocumento: PAIS_RD };
+}
+
+const conValor = (fields: ParsedRow['fields']) =>
+  Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== '' && v !== undefined)) as ParsedRow['fields'];
+
+export interface OpcionesImportacion {
+  /** The EXPEDIENTE sheet, applied to every expediente of the workbook. */
+  cabecera?: CabeceraPlanilla;
+  /** Exchange rate for sheets that carry none (Configuración's Tasa USD). */
+  tasaCambio?: number;
+  /** Observación SIGA for sheets that carry none (Configuración's standard remark). */
+  observacionSiga?: string;
+  /** Registered clientes, so an RNC or a name in IMPORTADOR fills the whole party. */
+  clientes?: Cliente[];
 }
 
 function normalizeTipo(v: unknown): TipoExpediente {
@@ -357,21 +470,26 @@ function normalizeTipo(v: unknown): TipoExpediente {
 }
 
 /**
- * Groups rows by reference (one expediente per reference; each row is one renglón)
- * and builds complete NewExpediente records from every recognised column. Header-level
- * values (declaración, partes, valores…) are taken from the first row of each group;
- * suplidores, documentos and contenedores are collected across all rows of the group.
+ * Groups the RENGLONES rows into expedientes by DOC. EMBARQUE (one expediente per document; each
+ * row is one renglón; rows with none form one expediente together) and builds complete
+ * NewExpediente records. Header values come from the EXPEDIENTE sheet, overridden by a value the
+ * group's first row carries; suplidores, documentos and contenedores are collected across rows.
  */
-export function rowsToExpedientes(rows: ParsedRow[], { tasaCambio = TASA_CAMBIO_DEFAULT }: { tasaCambio?: number } = {}): NewExpediente[] {
+export function rowsToExpedientes(
+  rows: ParsedRow[],
+  { cabecera, tasaCambio = TASA_CAMBIO_DEFAULT, observacionSiga = REMARK_ESTANDAR, clientes = [] }: OpcionesImportacion = {},
+): NewExpediente[] {
   const grouped = new Map<string, ParsedRow[]>();
   rows.forEach((r) => {
-    const key = str(r.fields.reference) || str(r.fields.noDeclaracion) || `${r.sheet}#${r.rowNumber}`;
+    const key = str(r.fields.docEmbarque).trim() || str(r.fields.reference).trim() || str(r.fields.noDeclaracion).trim();
     if (!grouped.has(key)) grouped.set(key, []);
     grouped.get(key)!.push(r);
   });
+  // A workbook with an EXPEDIENTE sheet and no renglones still describes one expediente.
+  if (grouped.size === 0 && cabecera && Object.keys(cabecera.fields).length) grouped.set('', []);
 
-  return Array.from(grouped.entries()).map(([ref, group]) => {
-    const f = group[0].fields;
+  return Array.from(grouped.values()).map((group) => {
+    const f: ParsedRow['fields'] = { ...(cabecera?.fields ?? {}), ...conValor(group[0]?.fields ?? {}) };
 
     // Country: accept a code, a name, or both. The catalog entry wins, so "España", "ESPANA"
     // or "Spain" all become ESPAÑA / 724; an unknown value is kept as typed rather than dropped.
@@ -381,20 +499,14 @@ export function rowsToExpedientes(rows: ParsedRow[], { tasaCambio = TASA_CAMBIO_
     const paisCodigo = pais?.codigo ?? (/^\d+$/.test(rawPais) ? rawPais.padStart(3, '0') : rawPais);
     const paisNombre = pais?.nombre ?? rawNombre.toUpperCase();
 
-    // Administración: same idea.
-    let adminCodigo = str(f.administracionCodigo);
-    let adminNombre = str(f.administracionNombre).toUpperCase();
-    if (adminNombre && !adminCodigo) adminCodigo = findAdministracionByName(adminNombre) ?? '';
-    if (adminCodigo) adminNombre = findAdministracion(adminCodigo)?.nombre ?? adminNombre;
+    const admin = resolverAdministracion(str(f.administracionCodigo), str(f.administracionNombre));
 
     let regimenCodigo = str(f.regimenCodigo);
     let regimenNombre = str(f.regimenNombre).toUpperCase();
     if (regimenCodigo && !regimenNombre) regimenNombre = findRegimen(regimenCodigo)?.nombre ?? '';
     if (!regimenCodigo && !regimenNombre) { regimenCodigo = '1'; regimenNombre = 'DESPACHO A CONSUMO'; }
 
-    const tipoDocRaw = str(f.importadorTipoDoc).toUpperCase().trim();
-    const tipoDocumento = (TIPOS_DOCUMENTO as string[]).includes(tipoDocRaw) ? (tipoDocRaw as TipoDocumento) : TIPO_DOCUMENTO_DEFAULT;
-    const importador = { codigo: str(f.importadorCodigo), nombre: str(f.importadorNombre), tipoDocumento, paisDocumento: PAIS_RD };
+    const importador = resolverImportador(f, clientes);
     const consignatario = f.consignatarioCodigo || f.consignatarioNombre
       ? { codigo: str(f.consignatarioCodigo), nombre: str(f.consignatarioNombre) }
       : { ...importador };
@@ -423,26 +535,30 @@ export function rowsToExpedientes(rows: ParsedRow[], { tasaCambio = TASA_CAMBIO_
     const partidas = group.filter((r) => r.fields.codigoPartida || r.fields.descripcion).map(rowToPartida);
     const fobFromPartidas = partidas.reduce((s, p) => s + p.valorFob, 0);
     const valorFobTotal = num(f.valorFobTotal) || fobFromPartidas;
-    const seguro = num(f.seguro);
-    const flete = num(f.flete);
-    const otros = num(f.otros);
+    const seguro = numero(f.seguro);
+    const flete = numero(f.flete);
+    const otros = numero(f.otros);
     const valorCifTotal = num(f.valorCifTotal) || valorFobTotal + seguro + flete + otros;
 
     const observaciones = group.flatMap((r) => parseLegacyNotes(str(r.fields.notes)));
 
+    const noDeclaracion = str(f.noDeclaracion).trim();
+    // From Presentado on a file needs its declaration number; without one it starts over.
+    const statusLeido = normalizeStatus(f.status);
+    const status = estadoPermitido(statusLeido, noDeclaracion) ? statusLeido : ExpedienteStatus.Registrado;
+
     return {
-      reference: str(f.reference) || str(f.noDeclaracion) || ref,
+      reference: str(f.reference) || str(f.docEmbarque) || noDeclaracion,
       tipoExpediente: normalizeTipo(f.tipoExpediente),
-      status: normalizeStatus(f.status),
-      checklist: makeDefaultChecklist(),
+      status,
       declaracion: {
         idSecuencia: '',
-        observacionSiga: str(f.observacionSiga) || REMARK_ESTANDAR,
+        observacionSiga: str(f.observacionSiga) || observacionSiga,
         eta: str(f.eta),
-        tipoDespacho: str(f.tipoDespacho).toUpperCase(),
-        administracionCodigo: adminCodigo,
-        administracionNombre: adminNombre,
-        noDeclaracion: str(f.noDeclaracion) || str(f.reference) || ref,
+        tipoDespacho: normalizeTipoDespacho(f.tipoDespacho),
+        administracionCodigo: admin.codigo,
+        administracionNombre: admin.nombre,
+        noDeclaracion,
         docEmbarque: str(f.docEmbarque),
         depositoDestino: str(f.depositoDestino),
         puertoEntrada: str(f.puertoEntrada),
@@ -465,9 +581,13 @@ export function rowsToExpedientes(rows: ParsedRow[], { tasaCambio = TASA_CAMBIO_
         valorFobTotal, seguro, flete, otros, valorCifTotal,
       },
       regimenAduanero: { codigo: regimenCodigo, nombre: regimenNombre, acuerdo: str(f.acuerdo) },
-      pesoMercancia: { codigoMercancia: str(f.codigoMercancia), pesoBrutoKg: num(f.pesoBrutoKg), pesoNetoKg: num(f.pesoNetoKg) },
+      pesoMercancia: { codigoMercancia: str(f.codigoMercancia), pesoBrutoKg: numero(f.pesoBrutoKg), pesoNetoKg: numero(f.pesoNetoKg) },
       partidas,
-      informacionAdicional: emptyInformacionAdicional(),
+      informacionAdicional: {
+        ...emptyInformacionAdicional(),
+        fechaDeclaracion: str(f.fechaDeclaracion),
+        fechaRecepcionDocumentos: str(f.fechaRecepcionDocumentos),
+      },
       preliquidacion: null,
       digitador: str(f.digitador),
       gestor: str(f.gestor),
@@ -501,13 +621,21 @@ function dedupe<T>(items: T[], key: (t: T) => string): T[] {
   });
 }
 
-/** Convenience for the renglones importer inside the expediente form. */
-export function parsePartidas(data: ArrayBuffer | Uint8Array): { partidas: Partida[]; unmappedHeaders: string[] } {
+/**
+ * The renglones importer inside the expediente form: the RENGLONES sheet of a planilla. The
+ * EXPEDIENTE sheet is not applied there (the form already has its header), so its campos are
+ * not reported either. `sinHojaRenglones` is true when the workbook has no RENGLONES sheet.
+ */
+export function parsePartidas(data: ArrayBuffer | Uint8Array): { partidas: Partida[]; unmappedHeaders: string[]; sinHojaRenglones: boolean } {
   const parsed = parseWorkbook(data);
   const partidas = parsed.rows
     .filter((r) => r.fields.codigoPartida || r.fields.descripcion)
     .map(rowToPartida);
-  return { partidas, unmappedHeaders: parsed.unmappedHeaders };
+  return {
+    partidas,
+    unmappedHeaders: parsed.unmappedHeaders.filter((h) => parsed.headers.includes(h)),
+    sinHojaRenglones: parsed.hojasFaltantes.includes(HOJA_RENGLONES),
+  };
 }
 
 /** Read a File from an <input type="file"> into an ArrayBuffer. */
