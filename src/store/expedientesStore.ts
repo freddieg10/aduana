@@ -260,6 +260,7 @@ const ADMIN_BY_NAME = new Map(ADMINISTRACIONES.map((a) => [normName(a.nombre), a
  *           became the names of `TIPOS_CONTENEDOR`, the net weight became derived with the typed
  *           one kept apart (`pesoNetoDigitado`), renglones gained `suplidor` and
  *           `pesoProrrateado`, and the declaration gained `etaPendiente`.
+ * v13:      a renglón in kilograms weighs its quantity; `pesoProrrateado` became `pesoCalculado`.
  */
 const IMPORTADOR_CODIGO_LEGACY: Record<string, string> = {
   '8115': '101-00001-1',
@@ -432,7 +433,7 @@ export const useExpedientesStore = create<ExpedientesState>()(
     }),
     {
       name: 'aduana-expedientes',
-      version: 12,
+      version: 13,
       partialize: (s) => ({ expedientes: s.expedientes }),
       migrate: (persisted) => {
         const state = persisted as { expedientes?: Record<string, unknown>[] };

@@ -80,6 +80,54 @@ describe('leerEmbarque', () => {
     });
   });
 
+  /* The layouts of five real BLs (COSCO, Maersk ×2, CMA CGM, a house BL), with invented parties and numbers. */
+  it('Maersk: sello pegado al número, altura 9\'6 y los sellos de abajo', async () => {
+    const r = await leer([
+      [303, 41, 'BILL OF LADING FOR OCEAN TRANSPORT'], [494, 41, 'SCAC MAEU'], [303, 51, 'OR MULTIMODAL TRANSPORT'], [494, 60, 'B/L No. 247891234'],
+      [35, 72, 'Shipper (As principal)'], [303, 72, 'Booking No.'], [303, 80, '247891234'],
+      [36, 212, 'Vessel (see clause 1 + 19)'], [168, 212, 'Voyage No.'], [36, 222, 'NAVE UNO'], [168, 222, '635W'], [36, 239, 'Port of Loading'], [168, 239, 'Port of Discharge'], [168, 249, 'CAUCEDO'],
+      [34, 272, 'Kind of Packages; Description of goods; Marks and Numbers; Container No./Seal No.'], [413, 272, 'Weight'], [415, 282, '20007.200 KGS'],
+      [38, 414, "MSKU1234565 ML-IN0123456 40 DRY 9'6 3560 CARTONS 20007.200 KGS 40.000 CBM"], [38, 424, 'SHIPPER SEAL : ESST01230001'], [38, 434, 'CUSTOMS SEAL : ESST01230001'],
+      [415, 714, 'Signed for the Carrier Maersk A/S'],
+    ]);
+    expect(r).toMatchObject({ docEmbarque: '247891234', transportistaNombre: 'MAERSK LINE', transportistaPorBuque: undefined, noViaje: '635W' });
+    expect(r.contenedores).toEqual([{ numero: 'MSKU1234565', tipo: 'CONTENEDOR 40 PIES HIGH CUBE', sello1: 'ML-IN0123456', sello2: 'ESST01230001' }]);
+  });
+
+  it('COSCO: contenedor y sello en una celda, tipo al final de otra', async () => {
+    const r = await leer([
+      [409, 54, 'e-business: elines.coscoshipping.com'], [338, 73, 'Booking No.'], [458, 73, 'Bill of Lading No.'], [339, 82, '6400000001'], [475, 82, 'COSU6400000002'],
+      [24, 286, '6. Ocean Vessel Voy. No.'], [199, 286, '7. Port of Loading'], [24, 294, 'NAVE DOS 014E'], [199, 294, 'HO CHI MINH,VIETNAM'],
+      [58, 323, 'Marks & Nos.'], [51, 331, 'Container / Seal No.'], [140, 323, 'No. of Container'], [426, 323, 'Gross Weight'],
+      [22, 342, 'TCLU4455665 /34200111'], [208, 342, '1911 CARTONS'], [322, 342, '/FCL/FCL /40HQ/26218.500KGS;50.0000CBM'],
+      [22, 482, "SHIPPER'S LOAD STOW COUNT AND SEAL"], [359, 750, 'Signed for the Carrier, COSCO SHIPPING LINES CO.,LTD.'],
+    ]);
+    expect(r).toMatchObject({ docEmbarque: 'COSU6400000002', transportistaNombre: 'COSCO SHIPPING', noViaje: '014E' });
+    expect(r.contenedores).toEqual([{ numero: 'TCLU4455665', tipo: 'CONTENEDOR 40 PIES HIGH CUBE', sello1: '34200111', sello2: '' }]);
+  });
+
+  it('CMA CGM: "1X40RH" es un refrigerado high cube, y "SEAL MISSING" no es un sello', async () => {
+    const r = await leer([
+      [511, 17, 'VOYAGE NUMBER'], [511, 31, '0DVAAA1MA'], [495, 50, 'BILL OF LADING NUMBER'], [331, 63, 'BILL OF LADING'], [518, 63, 'IBC1000001'],
+      [298, 186, 'CARRIER: CMA CGM Societe Anonyme au Capital de 234 988 330 Euros'], [55, 265, 'VESSEL'], [179, 265, 'PORT OF LOADING'], [325, 265, 'PORT OF DISCHARGE'],
+      [2, 275, 'CMA CGM NAVE TRES'], [179, 275, 'VALENCIA'], [325, 275, 'CAUCEDO'], [9, 303, 'CONTAINER AND SEALS'], [103, 303, 'OF PACKAGES'],
+      [3, 327, 'TEMU9012348'], [128, 327, '1X40RH'], [167, 327, '23 PALLETS'], [426, 327, '10160.150'], [493, 327, '4580'], [3, 337, 'SEAL MISSING'],
+    ]);
+    expect(r).toMatchObject({ docEmbarque: 'IBC1000001', transportistaNombre: 'CMA CGM', transportistaPorBuque: undefined, noViaje: '0DVAAA1MA' });
+    expect(r.contenedores).toEqual([{ numero: 'TEMU9012348', tipo: 'CONTENEDOR 40 PIES REFRIGERADO HIGH CUBE', sello1: '', sello2: '' }]);
+  });
+
+  it('BL hijo: número junto a un "No." suelto, y la naviera sólo en el nombre del buque', async () => {
+    const r = await leer([
+      [12, 26, 'Shipper'], [294, 26, 'ORIGINAL'], [414, 38, 'No.'], [443, 38, '26600001-C 001'], [294, 50, 'BILL OF LADING'], [312, 62, 'CARRIER / MULTIMODAL TRANSPORT OPERATOR'],
+      [12, 302, 'Ocean vessel'], [144, 302, 'Port of loading'], [12, 316, 'CMA CGM NAVE CUATRO'], [150, 316, 'GENOVA'],
+      [12, 362, 'CSQU3054383'], [222, 362, "1 CNTR 20'BOX:"], [12, 375, 'SEAL:L2500001'], [149, 375, '8 PACKAGES'], [428, 375, '1231,700'],
+      [222, 411, 'FRAME NUMBER ZDM1E00AAVB000001'], [460, 565, 'TRANSITARIO I.F.C. S.P.A.'], [474, 577, 'AS CARRIER'],
+    ]);
+    expect(r).toMatchObject({ docEmbarque: '26600001-C 001', transportistaNombre: 'CMA CGM', transportistaPorBuque: true, noViaje: undefined });
+    expect(r.contenedores).toEqual([{ numero: 'CSQU3054383', tipo: "FURGON CERRADO DE 20'", sello1: 'L2500001', sello2: '' }]);
+  });
+
   it('distingue la llegada real de la estimada', async () => {
     expect(await leer([[40, 40, 'B/L 12345678'], [40, 60, 'Fecha de llegada: 22/12/2026']])).toMatchObject({ fechaLlegadaReal: { fecha: '2026-12-22' }, eta: undefined });
     expect(await leer([[40, 40, 'B/L 12345678'], [40, 60, 'Estimated Arrival Date: 12/22/2026']])).toMatchObject({ fechaLlegadaReal: undefined });

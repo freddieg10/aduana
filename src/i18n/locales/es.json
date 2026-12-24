@@ -266,7 +266,7 @@
     "eliminarTodos": "Eliminar todos los renglones",
     "confirmarBorrarRenglones_one": "Se eliminará {{count}} renglón. El cambio queda firme al guardar el expediente.",
     "confirmarBorrarRenglones_other": "Se eliminarán {{count}} renglones. El cambio queda firme al guardar el expediente.",
-    "pesoColumna": "Peso neto del renglón. En cursiva, la parte que le toca del peso neto total.",
+    "pesoColumna": "Peso neto del renglón. En cursiva los que calcula la app: la cantidad, si se mide en kilogramos, o su parte del peso neto total.",
     "pesoProrrateado": "Prorrateado del peso neto total. Escriba un peso para fijarlo.",
     "pesoNetoSuma": "Suma del peso de los renglones.",
     "pesoNetoAyuda": "Se reparte por valor FOB entre los renglones sin peso propio.",
@@ -287,7 +287,8 @@
     "arrastrarColumna": "Arrastre el título para mover la columna",
     "moverIzquierda": "Mover a la izquierda",
     "moverDerecha": "Mover a la derecha",
-    "restablecerColumnas": "Restablecer columnas"
+    "restablecerColumnas": "Restablecer columnas",
+    "pesoDeCantidad": "Es la cantidad en kilogramos. Escriba otro peso si es distinto."
   },
   "validacion": {
     "titulo": "No se puede guardar:",
@@ -308,7 +309,8 @@
     "otroEmbarque": "El PDF es del BL {{pdf}} y este expediente es del {{actual}}. Verifique que sea el documento correcto.",
     "nada": "No se encontró nada nuevo en este PDF.",
     "sinTexto": "Este PDF es una imagen escaneada, sin texto que leer. Pida el PDF original a la naviera.",
-    "error": "No se pudo leer el PDF."
+    "error": "No se pudo leer el PDF.",
+    "porBuque": "Tomado del nombre del buque. Confirme el transportista."
   },
   "status": {
     "registrado": "Registrado",

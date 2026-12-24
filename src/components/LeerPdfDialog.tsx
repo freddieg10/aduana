@@ -116,7 +116,7 @@ export default function LeerPdfDialog({ value, onAplicar, onClose }: Props) {
                   <TableCell>{t(ETIQUETA[p.campo])}</TableCell>
                   <TableCell sx={{ fontWeight: 600 }}>
                     {mostrar(p, p.nuevo)}
-                    {p.ambigua && <Typography variant="caption" color="warning" sx={{ display: 'block' }}>{t('lectorPdf.fechaAmbigua')}</Typography>}
+                    {p.duda && <Typography variant="caption" color="warning" sx={{ display: 'block' }}>{t(p.duda === 'fecha' ? 'lectorPdf.fechaAmbigua' : 'lectorPdf.porBuque')}</Typography>}
                   </TableCell>
                   <TableCell>{mostrar(p, p.actual)}</TableCell>
                 </TableRow>

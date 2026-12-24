@@ -8,12 +8,21 @@ import type { Partida, PesoMercancia } from '../types';
  *  - some have                         -> those keep theirs and the difference is prorated by FOB
  *                                         over the others.
  *
- * A prorated line is marked `pesoProrrateado`, so it is recomputed whenever the total, the
- * values or the lines change, and typing a weight on it makes it its own.
+ * A renglón measured in kilograms weighs its quantity, unless another weight is typed on it.
+ * Weights that were worked out are marked `pesoCalculado`, so they are recomputed whenever the
+ * total, the values, the quantities or the lines change; typing one makes it the line's own.
  */
+const UNIDAD_KILOGRAMOS = '3';
+const enKilos = (p: Partida) => p.unidad === UNIDAD_KILOGRAMOS && p.cantidad > 0;
 
-/** The line's own weight: one that was typed or imported, not a share of the total. */
-export const pesoPropio = (p: Partida): number => (p.pesoProrrateado ? 0 : p.pesoKg);
+/** A line in kilograms with no other weight typed takes its quantity. */
+function conPesoDeCantidad(p: Partida): Partida {
+  if (!enKilos(p) || !(p.pesoCalculado || !(p.pesoKg > 0) || p.pesoKg === p.cantidad)) return p;
+  return p.pesoKg === p.cantidad && p.pesoCalculado ? p : { ...p, pesoKg: p.cantidad, pesoCalculado: true };
+}
+
+/** The line's own weight: typed, imported or its quantity in kilograms; not a share of the total. */
+export const pesoPropio = (p: Partida): number => (!p.pesoCalculado && p.pesoKg > 0 ? p.pesoKg : enKilos(p) ? p.cantidad : 0);
 
 /** Splits an amount in cents by weights, so the parts are never negative and add up exactly. */
 function repartir(total: number, pesos: number[]): number[] {
@@ -54,12 +63,13 @@ export function resumenPeso(partidas: Partida[], peso: PesoMercancia): ResumenPe
 }
 
 export function conPesoNeto<T extends { partidas: Partida[]; pesoMercancia: PesoMercancia }>(e: T): T {
-  const { partidas, pesoMercancia: peso } = e;
+  const { pesoMercancia: peso } = e;
+  const partidas = e.partidas.map(conPesoDeCantidad);
   if (partidas.length === 0) return { ...e, pesoMercancia: { ...peso, pesoNetoKg: peso.pesoNetoDigitado } };
 
   const { propios, sinPeso, porProrratear } = resumenPeso(partidas, peso);
   // Every line weighs on its own: a total typed earlier no longer means anything.
-  if (sinPeso === 0) return { ...e, pesoMercancia: { ...peso, pesoNetoKg: propios, pesoNetoDigitado: 0 } };
+  if (sinPeso === 0) return { ...e, partidas, pesoMercancia: { ...peso, pesoNetoKg: propios, pesoNetoDigitado: 0 } };
 
   const partes = repartir(porProrratear, partidas.map((p) => (pesoPropio(p) > 0 ? 0 : Math.max(0, p.valorFob))));
   return {
@@ -67,8 +77,8 @@ export function conPesoNeto<T extends { partidas: Partida[]; pesoMercancia: Peso
     partidas: partidas.map((p, i) => {
       if (pesoPropio(p) > 0) return p;
       const pesoKg = partes[i];
-      const pesoProrrateado = pesoKg > 0;
-      return p.pesoKg === pesoKg && p.pesoProrrateado === pesoProrrateado ? p : { ...p, pesoKg, pesoProrrateado };
+      const pesoCalculado = pesoKg > 0;
+      return p.pesoKg === pesoKg && p.pesoCalculado === pesoCalculado ? p : { ...p, pesoKg, pesoCalculado };
     }),
     pesoMercancia: { ...peso, pesoNetoKg: Math.max(propios, peso.pesoNetoDigitado) },
   };

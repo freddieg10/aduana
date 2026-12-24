@@ -11,8 +11,8 @@ export interface Propuesta {
   campo: CampoPdf;
   actual: string;
   nuevo: string;
-  /** The day and the month of a date could be swapped. */
-  ambigua: boolean;
+  /** Why it needs a look: day and month could be swapped, or the line was read off the vessel's name. */
+  duda?: 'fecha' | 'buque';
   /** Ticked from the start: it fills an empty field and there is no doubt about it. */
   marcada: boolean;
 }
@@ -23,14 +23,15 @@ const igual = (a: string, b: string) => a.replace(/[^A-Z0-9]/gi, '').toUpperCase
 export function proponerCampos(f: ExpedienteFormData, l: LecturaEmbarque): Propuesta[] {
   const { declaracion: d, informacionAdicional: ia } = f;
   const out: Propuesta[] = [];
-  const agregar = (campo: CampoPdf, actual: string, nuevo: string | undefined, ambigua = false) => {
-    if (nuevo && !igual(actual, nuevo)) out.push({ campo, actual, nuevo, ambigua, marcada: !actual && !ambigua });
+  const agregar = (campo: CampoPdf, actual: string, nuevo: string | undefined, duda?: Propuesta['duda']) => {
+    if (nuevo && !igual(actual, nuevo)) out.push({ campo, actual, nuevo, duda, marcada: !actual && !duda });
   };
   agregar('docEmbarque', d.docEmbarque, l.docEmbarque);
   // With an actual arrival the ETA is a copy of it and cannot be changed on its own.
-  if (!ia.fechaLlegadaReal) agregar('eta', d.eta, l.eta?.fecha, l.eta?.ambigua);
-  agregar('fechaLlegadaReal', ia.fechaLlegadaReal, l.fechaLlegadaReal?.fecha, l.fechaLlegadaReal?.ambigua);
-  for (const campo of ['transportistaNombre', 'transporteNacionalidad', 'medioTransporte', 'noViaje', 'manifiestoNo', 'cargoControlNo'] as const) {
+  if (!ia.fechaLlegadaReal) agregar('eta', d.eta, l.eta?.fecha, l.eta?.ambigua ? 'fecha' : undefined);
+  agregar('fechaLlegadaReal', ia.fechaLlegadaReal, l.fechaLlegadaReal?.fecha, l.fechaLlegadaReal?.ambigua ? 'fecha' : undefined);
+  agregar('transportistaNombre', ia.transportistaNombre, l.transportistaNombre, l.transportistaPorBuque ? 'buque' : undefined);
+  for (const campo of ['transporteNacionalidad', 'medioTransporte', 'noViaje', 'manifiestoNo', 'cargoControlNo'] as const) {
     agregar(campo, ia[campo], l[campo]);
   }
   return out;

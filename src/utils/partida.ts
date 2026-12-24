@@ -27,7 +27,7 @@ export const emptyPartida = (): Partida => ({
   estadoProducto: ESTADO_PRODUCTO_DEFAULT,
   anio: '',
   pesoKg: 0,
-  pesoProrrateado: false,
+  pesoCalculado: false,
   especificacion: '',
   temporal: false,
   certificadoOrigen: false,
@@ -66,6 +66,8 @@ export function migratePartida(raw: Record<string, unknown>): Partida {
     unidad: unidadSiga(p.unidad ?? '') || base.unidad,
     // Vehicle types were free text before the IC58 table: a name SIGA knows becomes its code.
     vehiculo: { ...vehiculo, tipo: tipoVehiculoSiga(vehiculo.tipo) },
+    // Called pesoProrrateado in v12, when prorating was the only way a weight was worked out.
+    pesoCalculado: p.pesoCalculado ?? raw.pesoProrrateado === true,
   } as Partida);
 }
 
@@ -73,7 +75,7 @@ export function migratePartida(raw: Record<string, unknown>): Partida {
 export function tieneDetalle(p: Partida): boolean {
   return Boolean(
     p.marca || p.modelo || p.anio || p.especificacion || p.serial || p.descripcionAdicional || p.suplidor ||
-    p.temporal || p.certificadoOrigen || p.gradoAlcohol || p.precioVentaMenor || (p.pesoKg && !p.pesoProrrateado) ||
+    p.temporal || p.certificadoOrigen || p.gradoAlcohol || p.precioVentaMenor || (p.pesoKg && !p.pesoCalculado) ||
     p.vehiculo.chasis || p.vehiculo.tipo || p.vehiculo.motor || p.vehiculo.color || p.vehiculo.cc,
   );
 }

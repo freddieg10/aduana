@@ -266,7 +266,7 @@
     "eliminarTodos": "Delete all lines",
     "confirmarBorrarRenglones_one": "{{count}} line will be deleted. It becomes final when you save the expediente.",
     "confirmarBorrarRenglones_other": "{{count}} lines will be deleted. It becomes final when you save the expediente.",
-    "pesoColumna": "Net weight of the line. In italics, its share of the total net weight.",
+    "pesoColumna": "Net weight of the line. In italics the ones the app works out: the quantity, when measured in kilograms, or its share of the total net weight.",
     "pesoProrrateado": "Prorated from the total net weight. Type a weight to fix it.",
     "pesoNetoSuma": "Sum of the lines' weights.",
     "pesoNetoAyuda": "Split by FOB value among the lines with no weight of their own.",
@@ -287,7 +287,8 @@
     "arrastrarColumna": "Drag the title to move the column",
     "moverIzquierda": "Move left",
     "moverDerecha": "Move right",
-    "restablecerColumnas": "Reset columns"
+    "restablecerColumnas": "Reset columns",
+    "pesoDeCantidad": "It is the quantity in kilograms. Type another weight if it differs."
   },
   "validacion": {
     "titulo": "Cannot save:",
@@ -308,7 +309,8 @@
     "otroEmbarque": "The PDF is for BL {{pdf}} and this expediente is for {{actual}}. Check that it is the right document.",
     "nada": "Nothing new was found in this PDF.",
     "sinTexto": "This PDF is a scanned image with no text to read. Ask the carrier for the original PDF.",
-    "error": "The PDF could not be read."
+    "error": "The PDF could not be read.",
+    "porBuque": "Taken from the vessel's name. Confirm the carrier."
   },
   "status": {
     "registrado": "Registered",

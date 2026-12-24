@@ -6,6 +6,7 @@ import {
 } from '@mui/material';
 import type { Partida } from '../types';
 import { ESTADOS_PRODUCTO, TIPOS_VEHICULO, findTipoVehiculo } from '../data/catalogos';
+import { pesoPropio } from '../utils/pesos';
 import NumberField from './NumberField';
 
 interface Props {
@@ -54,7 +55,7 @@ export default function PartidaDetailDialog({ partida, suplidores, onClose, onSa
             </TextField>
           </Grid>
           <Grid size={{ xs: 6, sm: 3 }}><TextField fullWidth size="small" label={t('detail.anio')} value={draft.anio} onChange={(e) => set({ anio: e.target.value })} /></Grid>
-          <Grid size={{ xs: 6, sm: 3 }}><NumberField fullWidth size="small" label={t('detail.pesoKg')} value={draft.pesoKg} onChange={(n) => set({ pesoKg: n, pesoProrrateado: false })} helperText={draft.pesoProrrateado ? t('detail.pesoProrrateado') : undefined} /></Grid>
+          <Grid size={{ xs: 6, sm: 3 }}><NumberField fullWidth size="small" label={t('detail.pesoKg')} value={draft.pesoKg} onChange={(n) => set({ pesoKg: n, pesoCalculado: false })} helperText={draft.pesoCalculado ? t(pesoPropio(draft) > 0 ? 'detail.pesoDeCantidad' : 'detail.pesoProrrateado') : undefined} /></Grid>
           <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth size="small" label={t('detail.serial')} value={draft.serial} onChange={(e) => set({ serial: e.target.value })} /></Grid>
           <Grid size={{ xs: 12 }}><TextField fullWidth size="small" label={t('detail.especificacion')} value={draft.especificacion} onChange={(e) => set({ especificacion: e.target.value })} /></Grid>
           <Grid size={{ xs: 12 }}><TextField fullWidth size="small" multiline rows={2} label={t('detail.descripcionAdicional')} value={draft.descripcionAdicional} onChange={(e) => set({ descripcionAdicional: e.target.value })} /></Grid>

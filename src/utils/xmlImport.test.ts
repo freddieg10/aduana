@@ -30,7 +30,7 @@ describe('un DUA que SIGA aceptó', () => {
     expect(e.partidas).toHaveLength(18);
     expect(e.partidas[0]).toMatchObject({
       codigoPartida: '8421.99.90', codigoProducto: '', temporal: false, marca: '', modelo: '', anio: '', unidad: '1', cantidad: 300,
-      valorFob: 1800, unitario: 6, pesoKg: 676.73, pesoProrrateado: false, paisOrigen: 'CHINA', descripcionAdicional: '',
+      valorFob: 1800, unitario: 6, pesoKg: 676.73, pesoCalculado: false, paisOrigen: 'CHINA', descripcionAdicional: '',
     });
     expect(e.partidas[2].valorFob).toBe(550);
     // The header says 0; the lines weigh 12,178.60.

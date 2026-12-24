@@ -25,6 +25,11 @@ describe('propuestas de un PDF de embarque', () => {
     ]);
   });
 
+  it('un transportista leído del nombre del buque se propone sin marcar', () => {
+    const [p] = proponerCampos(form, { ...lectura, transportistaPorBuque: true }).filter((x) => x.campo === 'transportistaNombre');
+    expect(p).toMatchObject({ nuevo: 'MAERSK LINE', duda: 'buque', marcada: false });
+  });
+
   it('con llegada real la ETA está bloqueada y no se propone', () => {
     const llego = { ...form, informacionAdicional: { ...form.informacionAdicional, fechaLlegadaReal: '2026-12-06' } };
     expect(proponerCampos(llego, lectura).some((p) => p.campo === 'eta')).toBe(false);

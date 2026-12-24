@@ -25,7 +25,7 @@ interface SeccionProps {
 export function Seccion({ titulo, ayuda, acciones, children, ancha = false }: SeccionProps) {
   const cabecera = (titulo || ayuda || acciones) && (
     <Box sx={{ display: 'flex', flexDirection: ancha ? 'row' : 'column', alignItems: ancha ? 'center' : 'flex-start', gap: ancha ? 2 : 1.25, mb: ancha ? 1.75 : 0 }}>
-      <Box sx={{ flexGrow: 1 }}>
+      <Box sx={{ flexGrow: ancha ? 1 : 0 }}>
         {titulo && <Typography variant="h6" component="h2">{titulo}</Typography>}
         {ayuda && <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.5 }}>{ayuda}</Typography>}
       </Box>

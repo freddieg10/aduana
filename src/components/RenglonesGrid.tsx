@@ -195,8 +195,8 @@ export default function RenglonesGrid({ partidas, suplidores, onChange }: Props)
     {
       field: 'pesoKg', headerName: t('detail.pesoKg'), width: 110, description: t('detail.pesoColumna'), ...numeroEditable('pesoKg'),
       // Typing a weight makes it the line's own; emptying it gives the line back its share.
-      valueSetter: (v: number | null, row) => ({ ...row, pesoKg: Number(v) || 0, pesoProrrateado: false }),
-      cellClassName: ({ row }) => (row.pesoProrrateado ? 'peso-prorrateado' : ''),
+      valueSetter: (v: number | null, row) => ({ ...row, pesoKg: Number(v) || 0, pesoCalculado: false }),
+      cellClassName: ({ row }) => (row.pesoCalculado ? 'peso-prorrateado' : ''),
     },
     { field: 'facturaDva', headerName: t('detail.facturaDva'), width: 110, editable: true },
     // clonar/borrar close over the current partidas, so the columns follow them.

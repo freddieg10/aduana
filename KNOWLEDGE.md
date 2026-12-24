@@ -260,16 +260,20 @@ files already presented (§4b). Not wired in: it needs Freddie to confirm the tw
 - [x] **PRELIQUIDACION_<BL>.pdf** as the default name.
 - [x] **Estados con niveles** (§3) and **status change from the list**.
 - [x] **Leer PDF** (first version): fills Info. Adicional and Contenedores from a BL, arrival notice or air
-  waybill, for review before applying. Runs in the browser; nothing is uploaded. Text PDFs only. Built
-  on generated samples: needs real ones from the carriers the brokerage uses.
+  waybill, for review before applying. Runs in the browser; nothing is uploaded. Text PDFs only.
+  Checked against five real BLs from Samuel (COSCO, Maersk ×2, CMA CGM, GAVA house BL): every
+  container, type, seal, BL and voyage they print is read. BLs carry no ETA; arrival notices do, and
+  none has been tried yet. On a house BL the shipping line may only appear in the vessel's name: it is
+  proposed unticked.
 - [x] **Suplidor por renglón**: planilla column SUPLIDOR (last, not in the original file) and a field in the
   eye dialog. The historial uses it, falls back to the first supplier, and lists every supplier of a
   product that came from several.
 - [x] **Tipo Pre-liquidación**: out of the dashboard, reports and portal counters, and out of the SIGA
   export. Not asked for but added: a button to convert it into an importación.
 
-Open: the missing name of container row 14 or 15; whether a renglón measured in kilograms should take its
-quantity as its weight (today only the Peso field counts); real PDFs to tune the reader.
+Answers from Samuel Messina (ARMESSAG), 2026-12-23, through Freddie: the 53' container listed once is fine;
+the list keeps upcoming dates on top in ascending order (as built; arrived ones follow, pending last); a
+renglón measured in kilograms weighs its quantity (store v13), another weight can still be typed on it.
 
 ## 4g. Rediseño de la interfaz (2026-12-23) — done
 

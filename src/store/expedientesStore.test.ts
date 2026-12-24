@@ -145,11 +145,26 @@ describe('migrateExpediente v12', () => {
       ...base, status: 'registrado', declaracion: { eta: '2026-12-01', tipoDespacho: 'GENERAL' }, informacionAdicional: { fechaLlegadaReal: '2026-12-03' },
       valores: { tasaCambio: 60, valorFobTotal: 0, seguro: 0, flete: 0, otros: 0, valorCifTotal: 0 },
       pesoMercancia: { codigoMercancia: '', pesoBrutoKg: 0, pesoNetoKg: 90 },
-      partidas: [{ id: 'a', valorFob: 100, cantidad: 1 }, { id: 'b', valorFob: 200, cantidad: 1 }],
+      partidas: [{ id: 'a', unidad: '1', valorFob: 100, cantidad: 1 }, { id: 'b', unidad: '1', valorFob: 200, cantidad: 1 }],
     });
     expect(out.pesoMercancia).toMatchObject({ pesoNetoKg: 90, pesoNetoDigitado: 90 });
-    expect(out.partidas.map((p) => [p.pesoKg, p.pesoProrrateado, p.suplidor])).toEqual([[30, true, ''], [60, true, '']]);
+    expect(out.partidas.map((p) => [p.pesoKg, p.pesoCalculado, p.suplidor])).toEqual([[30, true, ''], [60, true, '']]);
     expect(out.declaracion).toMatchObject({ eta: '2026-12-03', etaPendiente: false });
+  });
+});
+
+describe('migrateExpediente v13', () => {
+  it('a line in kilograms takes its quantity as weight, and a prorated one stays worked out', () => {
+    const out = migrateExpediente({
+      id: '14', reference: 'R14', status: 'registrado', observaciones: [], digitador: '', gestor: '', declaracion: { eta: '', tipoDespacho: 'GENERAL' },
+      valores: { tasaCambio: 60, valorFobTotal: 0, seguro: 0, flete: 0, otros: 0, valorCifTotal: 0 },
+      pesoMercancia: { codigoMercancia: '', pesoBrutoKg: 0, pesoNetoKg: 100, pesoNetoDigitado: 100 },
+      partidas: [
+        { id: 'a', unidad: '3', cantidad: 60, valorFob: 10, pesoKg: 50, pesoProrrateado: true },
+        { id: 'b', unidad: '1', cantidad: 1, valorFob: 10, pesoKg: 50, pesoProrrateado: true },
+      ],
+    });
+    expect(out.partidas.map((p) => [p.pesoKg, p.pesoCalculado])).toEqual([[60, true], [40, true]]);
   });
 });
 

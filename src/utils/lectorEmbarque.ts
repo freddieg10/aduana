@@ -35,6 +35,8 @@ export interface FechaLeida {
 export interface LecturaEmbarque {
   docEmbarque?: string;
   transportistaNombre?: string;
+  /** The shipping line is only named in the vessel's name ("CMA CGM BOLDNESS"), as on a house BL. */
+  transportistaPorBuque?: boolean;
   /** ISO 3166-1 numeric. */
   transporteNacionalidad?: string;
   medioTransporte?: string;
@@ -188,11 +190,41 @@ const TRANSPORTISTAS: [RegExp, string][] = [
   [/\bWAN HAI\b/g, 'WAN HAI'],
 ];
 
-/** The shipping line the document names most often. */
-function transportista(texto: string): string | undefined {
-  const conteo = TRANSPORTISTAS.map(([patron, nombre]) => ({ nombre, veces: texto.match(patron)?.length ?? 0 }));
-  const mejor = conteo.reduce((a, b) => (b.veces > a.veces ? b : a));
-  return mejor.veces ? mejor.nombre : undefined;
+const BUQUE = /\b(?:VESSEL|BUQUE|NAVE|BARCO)\b/;
+/** The cell holds the vessel's name: it says so itself or sits under a box labelled as such. */
+function esNombreDeBuque(filas: Fila[], i: number, celda: FragmentoPdf): boolean {
+  if (BUQUE.test(celda.texto)) return true;
+  return filas.slice(Math.max(0, i - 2), i).some((f) => f[0].pagina === celda.pagina && celda.y - f[0].y < celda.alto * 4
+    && f.some((c) => BUQUE.test(c.texto) && c.x < celda.x2 && c.x2 > celda.x - 4));
+}
+
+/** The shipping line the document names most often, vessels' names aside unless nothing else names one. */
+function transportista(filas: Fila[]): { nombre: string; porBuque: boolean } | undefined {
+  const conteo = TRANSPORTISTAS.map(([patron, nombre]) => {
+    let [propias, delBuque] = [0, 0];
+    filas.forEach((fila, i) => fila.forEach((c) => {
+      const veces = c.texto.match(patron)?.length ?? 0;
+      if (veces) { if (esNombreDeBuque(filas, i, c)) delBuque += veces; else propias += veces; }
+    }));
+    return { nombre, propias, delBuque };
+  });
+  const mejor = conteo.reduce((a, b) => (b.propias - a.propias || b.delBuque - a.delBuque) > 0 ? b : a);
+  return mejor.propias + mejor.delBuque > 0 ? { nombre: mejor.nombre, porBuque: mejor.propias === 0 } : undefined;
+}
+
+/**
+ * House BLs print "No." alone in a corner, with the title "BILL OF LADING" near it instead of in
+ * the label. The whole neighbouring cell is the number, spaces included ("26621491-C 001").
+ */
+function numeroJuntoAlTitulo(filas: Fila[]): string | undefined {
+  const titulos = filas.flat().filter((c) => /^(?:ORIGINAL |COPY )?(?:HOUSE )?BILL OF LADING$/.test(c.texto));
+  for (const fila of filas) {
+    const k = fila.findIndex((c) => /^N(?:O|RO|UM|°|º)?\.?:?$/.test(c.texto));
+    const valor = k >= 0 ? fila[k + 1]?.texto ?? '' : '';
+    const cerca = titulos.some((t) => t.pagina === fila[0].pagina && Math.abs(t.y - fila[0].y) < 45);
+    if (cerca && /^[A-Z0-9][A-Z0-9/ -]{4,22}$/.test(valor) && digitos(valor) >= 4) return valor;
+  }
+  return undefined;
 }
 
 /* ---- containers ---- */
@@ -213,18 +245,23 @@ export function contenedorValido(numero: string): boolean {
 const NUMERO_CONTENEDOR = /\b([A-Z]{3}[UJZ])[ -]?(\d{6})[ -]?(\d)\b/;
 const TIPO_EN_TEXTO = [
   /\b[24L][0-9A-Z][GVRHUPT][0-9]\b/,
-  /\b(?:10|20|40|45|53) ?(?:'|FT\b|PIES\b|FEET\b|FOOT\b)? ?(?:HIGH CUBE|REEFER|REFRIGERAD[OA]|REFRIGERATED|OPEN TOP|FLAT ?RACK|STANDARD|DRY|TANK|TANQUE|HC|HQ|DV|DC|GP|ST|SD|RF|RH|RE|RQ|HR|OT|FR|FL|TK|PL)\b(?: ?(?:HIGH CUBE|HC|HQ|REEFER)\b)?/,
+  /\b(?:10|20|40|45|53) ?(?:'|FT\b|PIES\b|FEET\b|FOOT\b)? ?(?:HIGH CUBE|REEFER|REEF|REFRIGERAD[OA]|REFRIGERATED|OPEN TOP|FLAT ?RACK|STANDARD|DRY|TANK|TANQUE|HC|HQ|DV|DC|GP|ST|SD|RF|RH|RE|RQ|HR|OT|FR|FL|TK|PL)\b(?: ?(?:HIGH CUBE|HC|HQ|REEFER|[89]'6)\b)?/,
   /\b(?:10|20|40|45|53) ?(?:'|FT\b|PIES\b|FEET\b)/,
 ];
 
-function tipoEn(texto: string): string {
-  const t = texto.replace(/[’´`]/g, "'");
+/** The first container type in a text and where it starts. "1X40RH" counts containers: the 1X is not part of the type. */
+function hallarTipo(texto: string): { tipo: string; indice: number } | undefined {
+  const t = texto.replace(/[’´`]/g, "'").replace(/\b\d{1,3} ?X ?(?=\d{2})/g, (x) => ' '.repeat(x.length));
   for (const patron of TIPO_EN_TEXTO) {
     const m = patron.exec(t);
     const tipo = m ? tipoContenedor(m[0]) : '';
-    if (esTipoContenedor(tipo)) return tipo;
+    if (m && esTipoContenedor(tipo)) return { tipo, indice: m.index };
   }
-  return '';
+  return undefined;
+}
+
+function tipoEn(texto: string): string {
+  return hallarTipo(texto)?.tipo ?? '';
 }
 
 const SELLO = /^(?=(?:.*\d){3})[A-Z0-9][A-Z0-9-]{3,14}$/;
@@ -240,31 +277,33 @@ function sellosEtiquetados(texto: string): string[] {
   return m ? partirSellos(texto.slice(m.index + m[0].length).split('  ')[0]) : [];
 }
 
-/** Seals of a container: labelled beside or under it, in the column headed "Seal", or after a slash. */
+/**
+ * Seals of a container, from every place a document puts them, in this order: right after the
+ * number ("MSKU1234565 ML-IN0123456 40 DRY 9'6"), labelled in the same row, in the column headed
+ * "Seal", and labelled in the rows under it (Maersk lists the shipper's and customs' seals there).
+ */
 function sellosDe(filas: Fila[], i: number, celda: FragmentoPdf, resto: string): string[] {
-  const propios = sellosEtiquetados([resto, ...filas[i].filter((c) => c.x > celda.x).map((c) => c.texto)].join('  '));
-  if (propios.length) return propios;
+  const out: string[] = [];
+  const tipo = hallarTipo(resto);
+  const pegados = partirSellos(resto.slice(0, tipo?.indice));
+  // With no type to mark the end, only the first token can be trusted to be a seal.
+  out.push(...(tipo ? pegados : pegados.slice(0, 1)));
+  out.push(...sellosEtiquetados([resto, ...filas[i].filter((c) => c.x > celda.x).map((c) => c.texto)].join('  ')));
 
   // The column's heading, in the nearest row above that has one.
   for (let k = i - 1; k >= 0 && filas[k][0].pagina === celda.pagina; k--) {
     const cabecera = filas[k].find((c) => PALABRA_SELLO.test(c.texto));
     if (!cabecera) continue;
-    const bajo = filas[i].filter((c) => c !== celda && c.x < cabecera.x2 + 6 && c.x2 > cabecera.x - 6).flatMap((c) => partirSellos(c.texto));
-    if (bajo.length) return bajo;
+    out.push(...filas[i].filter((c) => c !== celda && c.x < cabecera.x2 + 6 && c.x2 > cabecera.x - 6).flatMap((c) => partirSellos(c.texto)));
     break;
-  }
-  if (/^\s*[/|]/.test(resto)) {
-    const trasBarra = partirSellos(resto).slice(0, 2);
-    if (trasBarra.length) return trasBarra;
   }
   // The rows under it, until the next container.
   for (const fila of filas.slice(i + 1, i + 3)) {
     const t = textoFila(fila);
     if (fila[0].pagina !== celda.pagina || NUMERO_CONTENEDOR.test(t)) break;
-    const debajo = sellosEtiquetados(t);
-    if (debajo.length) return debajo;
+    out.push(...sellosEtiquetados(t));
   }
-  return [];
+  return [...new Set(out)].slice(0, 2);
 }
 
 function leerContenedores(filas: Fila[]): ContenedorLeido[] {
@@ -301,13 +340,15 @@ export function leerEmbarque(fragmentos: FragmentoPdf[]): LecturaEmbarque {
   const filas = enFilas(fragmentos);
   const texto = filas.map(textoFila).join('\n');
   const contenedores = leerContenedores(filas);
+  const naviera = transportista(filas);
   const aereo = /\bAIR ?WAYBILL\b|\bM?AWB\b|\bGUIA AEREA\b/.test(texto);
   const maritimo = contenedores.length > 0 || /\bBILL OF LADING\b|\bVESSEL\b|\bBUQUE\b|\bB ?\/ ?L\b/.test(texto);
   // "ARRIVAL DATE" in a box that says "ESTIMATED" is an ETA, not an arrival.
   const sinEstimadas = filas.map((f) => f.filter((c) => !/ESTIMA|EXPECTED|\bE\.?T\.?A\b/.test(c.texto))).filter((f) => f.length);
   return {
-    docEmbarque: valorDe(filas, ETIQUETAS.docEmbarque, leerDocumento),
-    transportistaNombre: transportista(texto),
+    docEmbarque: valorDe(filas, ETIQUETAS.docEmbarque, leerDocumento) ?? numeroJuntoAlTitulo(filas),
+    transportistaNombre: naviera?.nombre,
+    transportistaPorBuque: naviera?.porBuque || undefined,
     transporteNacionalidad: valorDe(filas, ETIQUETAS.bandera, (t) => findCountryByName(t)?.codigo),
     medioTransporte: aereo && !contenedores.length ? 'AEREO' : maritimo ? 'MARITIMO' : undefined,
     noViaje: valorDe(filas, ETIQUETAS.noViaje, leerViaje),

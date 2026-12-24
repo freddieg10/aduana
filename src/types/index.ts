@@ -206,8 +206,8 @@ export interface Partida {
   estadoProducto: string;       // ProductStatusCode (IC04-xxx)
   anio: string;                 // ProductYear
   pesoKg: number;               // Weight
-  /** `pesoKg` is this line's share of the shipment's net weight, not a weight of its own. */
-  pesoProrrateado: boolean;
+  /** `pesoKg` was worked out, not typed: the quantity of a line in kilograms, or a share of the net weight. */
+  pesoCalculado: boolean;
   especificacion: string;       // ProductSpecification
   temporal: boolean;            // TempProductYN
   certificadoOrigen: boolean;   // CertificateOrignYN

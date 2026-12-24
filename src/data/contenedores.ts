@@ -44,12 +44,13 @@ export const piesContenedor = (tipo: string): number => Number(/\d{2}/.exec(tipo
 /** Families as shipping documents abbreviate them; ISO 6346 size-type codes are read apart. */
 const FAMILIAS: { patron: RegExp; tipo: (pies: number) => string }[] = [
   // Reefers first: "40RH" and "40 REEFER HC" are high cubes too.
-  { patron: /\b(RF|RH|RE|RQ|HR|REEFER|REFRIGERAD[OA]|REFRIGERATED)\b/, tipo: (p) => (p === 40 ? '40R' : `FURGON CERRADO DE ${p}' REFRIGERADO`) },
+  { patron: /\b(RF|RH|RE|RQ|HR|REEF|REEFER|REFRIGERAD[OA]|REFRIGERATED)\b/, tipo: (p) => (p === 40 ? '40R' : `FURGON CERRADO DE ${p}' REFRIGERADO`) },
   { patron: /\b(OT|OPEN TOP)\b/, tipo: (p) => `CONTENEDOR ${p} PIES OPEN TOP` },
   { patron: /\b(FR|FL|FLAT ?RACK)\b/, tipo: (p) => `CONTENEDOR ${p} PIES FLATRACK` },
   { patron: /\b(TK|TN|TANK|TANQUE)\b/, tipo: (p) => `CONTENEDOR TANQUE DE ${p} PIES` },
   { patron: /\b(PL|PLATFORM|PLATAFORMAS?)\b/, tipo: (p) => `PLATAFORMAS. DE ${p} PIES` },
-  { patron: /\b(HC|HQ|HIGH CUBE)\b/, tipo: (p) => (p === 40 ? 'CONTENEDOR 40 PIES HIGH CUBE' : `FURGON CERRADO DE ${p}'`) },
+  // Maersk writes the height instead: "40 DRY 9'6" is a high cube, "40 DRY 8'6" is not.
+  { patron: /\b(HC|HQ|HIGH CUBE|9 6)\b/, tipo: (p) => (p === 40 ? 'CONTENEDOR 40 PIES HIGH CUBE' : `FURGON CERRADO DE ${p}'`) },
   { patron: /\b(DV|DC|GP|ST|SD|DRY|STANDARD|VAN|BOX)\b/, tipo: (p) => `FURGON CERRADO DE ${p}'` },
 ];
 
@@ -88,6 +89,6 @@ export function tipoContenedor(valor: string): string {
   if (!pies) return original;
   const familia = FAMILIAS.find((f) => f.patron.test(partes));
   let tipo = familia ? familia.tipo(pies) : partes === String(pies) ? `FURGON CERRADO DE ${pies}'` : '';
-  if (tipo === '40R') tipo = /\b(RH|RQ|HR|HC|HQ|HIGH CUBE)\b/.test(partes) ? 'CONTENEDOR 40 PIES REFRIGERADO HIGH CUBE' : "FURGON CERRADO DE 40' REFRIGERADO";
+  if (tipo === '40R') tipo = /\b(RH|RQ|HR|HC|HQ|HIGH CUBE|9 6)\b/.test(partes) ? 'CONTENEDOR 40 PIES REFRIGERADO HIGH CUBE' : "FURGON CERRADO DE 40' REFRIGERADO";
   return esTipoContenedor(tipo) ? tipo : original;
 }

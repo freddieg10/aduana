@@ -5,7 +5,7 @@ import { emptyPartida, withDerived } from './partida';
 import { conDerivados } from './derivados';
 import { resumenPeso } from './pesos';
 
-const linea = (id: string, valorFob: number, pesoKg = 0): Partida => withDerived({ ...emptyPartida(), id, cantidad: 1, valorFob, pesoKg });
+const linea = (id: string, valorFob: number, pesoKg = 0): Partida => withDerived({ ...emptyPartida(), id, unidad: '1', cantidad: 1, valorFob, pesoKg });
 const form = (partidas: Partida[], pesoNetoDigitado = 0) => {
   const base = emptyFormData('importacion');
   return conDerivados({ ...base, partidas, pesoMercancia: { ...base.pesoMercancia, pesoNetoDigitado } });
@@ -23,13 +23,13 @@ describe('peso neto', () => {
     const f = form([linea('a', 100), linea('b', 300)], 1000);
     expect(pesos(f)).toEqual([250, 750]);
     expect(f.pesoMercancia.pesoNetoKg).toBe(1000);
-    expect(f.partidas.every((p) => p.pesoProrrateado)).toBe(true);
+    expect(f.partidas.every((p) => p.pesoCalculado)).toBe(true);
   });
 
   it('los renglones con peso propio lo mantienen y la diferencia va a los demás', () => {
     const f = form([linea('a', 100, 400), linea('b', 100), linea('c', 200)], 1000);
     expect(pesos(f)).toEqual([400, 200, 400]);
-    expect(f.partidas.map((p) => p.pesoProrrateado)).toEqual([false, true, true]);
+    expect(f.partidas.map((p) => p.pesoCalculado)).toEqual([false, true, true]);
   });
 
   it('las partes suman exactamente el total', () => {
@@ -45,7 +45,7 @@ describe('peso neto', () => {
     const sinB = conDerivados({ ...f, partidas: f.partidas.slice(0, 1) });
     expect(pesos(sinB)).toEqual([1000]);
     // Typing a weight on a prorated line makes it its own.
-    const conPropio = conDerivados({ ...f, partidas: [{ ...f.partidas[0], pesoKg: 900, pesoProrrateado: false }, f.partidas[1]] });
+    const conPropio = conDerivados({ ...f, partidas: [{ ...f.partidas[0], pesoKg: 900, pesoCalculado: false }, f.partidas[1]] });
     expect(pesos(conPropio)).toEqual([900, 100]);
   });
 
@@ -69,6 +69,33 @@ describe('peso neto', () => {
     const f = form([linea('a', 0)], 500);
     expect(pesos(f)).toEqual([0]);
     expect(f.pesoMercancia.pesoNetoKg).toBe(500);
+  });
+});
+
+describe('renglones medidos en kilogramos', () => {
+  const enKg = (id: string, cantidad: number, valorFob: number, pesoKg = 0) => ({ ...linea(id, valorFob, pesoKg), unidad: '3', cantidad });
+
+  it('su cantidad es su peso', () => {
+    const f = form([enKg('a', 1430.5, 3456), enKg('b', 966.5, 2592)], 9999);
+    expect(pesos(f)).toEqual([1430.5, 966.5]);
+    expect(f.pesoMercancia.pesoNetoKg).toBe(2397);
+  });
+
+  it('cuenta como peso propio al prorratear, y sigue a la cantidad si cambia', () => {
+    const f = form([enKg('a', 400, 100), linea('b', 100), linea('c', 200)], 1000);
+    expect(pesos(f)).toEqual([400, 200, 400]);
+    const cambiado = conDerivados({ ...f, partidas: [{ ...f.partidas[0], cantidad: 700 }, f.partidas[1], f.partidas[2]] });
+    expect(pesos(cambiado)).toEqual([700, 100, 200]);
+    // Out of kilograms it no longer weighs by itself.
+    const enUnidades = conDerivados({ ...f, partidas: [{ ...f.partidas[0], unidad: '1' }, f.partidas[1], f.partidas[2]] });
+    expect(pesos(enUnidades)).toEqual([250, 250, 500]);
+  });
+
+  it('un peso digitado distinto se respeta; al borrarlo vuelve la cantidad', () => {
+    const f = form([enKg('a', 400, 100, 390)]);
+    expect(pesos(f)).toEqual([390]);
+    const borrado = conDerivados({ ...f, partidas: [{ ...f.partidas[0], pesoKg: 0, pesoCalculado: false }] });
+    expect(pesos(borrado)).toEqual([400]);
   });
 });
 
