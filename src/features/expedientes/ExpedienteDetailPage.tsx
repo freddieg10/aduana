@@ -1,14 +1,12 @@
 import { useState } from 'react';
-import { useParams, useNavigate } from 'react-router';
+import { Link as RouterLink, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions,
-  DialogContent, DialogTitle, LinearProgress, Typography,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Typography,
 } from '@mui/material';
-import { ArrowBack, Save, Delete, FlightLand, FlightTakeoff, Person, SupportAgent, Article } from '@mui/icons-material';
-import { useExpedientesStore, computeProgress } from '../../store/expedientesStore';
+import { ArrowBack, Article, Delete, Save } from '../../components/iconos';
+import { useExpedientesStore } from '../../store/expedientesStore';
 import { useAuthStore } from '../../store/authStore';
-import { ExpedienteStatus } from '../../types';
 import type { ExpedienteFormData } from '../../types';
 import { fmtDate } from '../../utils/date';
 import { toFormData } from '../../utils/expedienteDefaults';
@@ -16,6 +14,10 @@ import { validarExpediente } from '../../utils/validacionExpediente';
 import ExpedienteForm from '../../components/ExpedienteForm';
 import ObservationsTimeline from '../../components/ObservationsTimeline';
 import HojaRegistroDialog from '../../components/HojaRegistroDialog';
+import Ruta from '../../components/Ruta';
+import { Panel, Seccion } from '../../components/Panel';
+import { BARRA } from '../../theme';
+import TipoChip from '../../components/TipoChip';
 
 /*
  * Keyed by id: links from the notification bell, the dashboard or the reports go from one
@@ -53,8 +55,6 @@ function ExpedienteDetalle({ id }: { id: string | undefined }) {
     );
   }
 
-  /* Progress and the header chip follow the status selected in the form. */
-  const progress = computeProgress(form.status);
   const usuario = currentUser?.name ?? 'Usuario';
   const errores = validarExpediente(form);
 
@@ -67,32 +67,50 @@ function ExpedienteDetalle({ id }: { id: string | undefined }) {
 
   const handleDelete = () => { remove(expediente.id); navigate('/expedientes'); };
 
+  const dato = (etiqueta: string, valor: React.ReactNode) => (
+    <Box>
+      <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>{etiqueta}</Typography>
+      <Typography variant="body2" component="div" sx={{ fontWeight: 600 }}>{valor || '—'}</Typography>
+    </Box>
+  );
+
   return (
     <Box>
-      {/* Header */}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2, flexWrap: 'wrap' }}>
-        <Button startIcon={<ArrowBack />} onClick={() => navigate('/expedientes')}>{t('common.cancel')}</Button>
-        <Typography variant="h5" sx={{ fontWeight: 700, flexGrow: 1 }}>{expediente.reference}</Typography>
-        <Chip
-          icon={expediente.tipoExpediente === 'importacion' ? <FlightLand fontSize="small" /> : <FlightTakeoff fontSize="small" />}
-          label={t(`expediente.tipo_${expediente.tipoExpediente}`)}
-          color={expediente.tipoExpediente === 'importacion' ? 'info' : 'secondary'}
-        />
-        <Chip label={t(`status.${form.status}`)} color={form.status === ExpedienteStatus.Completo ? 'success' : 'primary'} />
-        <Typography variant="body2" sx={{ fontWeight: 600 }}>{progress}%</Typography>
-        <Button variant="outlined" startIcon={<Article />} onClick={() => setHojaOpen(true)}>{t('detail.hojaRegistro')}</Button>
-        <Button variant="contained" startIcon={<Save />} onClick={handleSave} disabled={errores.length > 0}>{t('expediente.save')}</Button>
-        <Button variant="outlined" color="error" startIcon={<Delete />} onClick={() => setDeleteConfirmOpen(true)}>{t('expediente.delete')}</Button>
-      </Box>
+      {/* The name of the file and Guardar stay in view; the rest of its cover scrolls away. */}
+      <Panel
+        sx={{
+          position: { md: 'sticky' }, top: BARRA.alto, zIndex: 5, mt: { md: -3 }, borderTop: { md: 0 }, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderTopLeftRadius: { md: 0 }, borderTopRightRadius: { md: 0 },
+          display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', px: { xs: 2, md: 3 }, py: 1.25,
+        }}
+      >
+        <IconButton component={RouterLink} to="/expedientes" edge="start" title={t('expediente.volver')} aria-label={t('expediente.volver')}><ArrowBack /></IconButton>
+        <Typography variant="h5" component="h1" sx={{ flexGrow: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{expediente.reference}</Typography>
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+          <Button color="error" startIcon={<Delete />} onClick={() => setDeleteConfirmOpen(true)}>{t('expediente.delete')}</Button>
+          <Button variant="outlined" color="inherit" startIcon={<Article />} onClick={() => setHojaOpen(true)}>{t('detail.hojaRegistro')}</Button>
+          <Button variant="contained" startIcon={<Save />} onClick={handleSave} disabled={errores.length > 0}>{t('expediente.save')}</Button>
+        </Box>
+      </Panel>
+      <Panel sx={{ mb: 2.5, borderTop: 0, borderTopLeftRadius: 0, borderTopRightRadius: 0, px: { xs: 2, md: 3 }, py: 2 }}>
+        <Box sx={{ display: 'flex', columnGap: 5, rowGap: 1.5, flexWrap: 'wrap', mb: 2.25 }}>
+          {dato(t('expediente.tipo'), <TipoChip tipo={form.tipoExpediente} />)}
+          {dato(t('expediente.client'), form.importador.nombre)}
+          {dato(t('detail.docEmbarque'), form.declaracion.docEmbarque)}
+          {dato(t('detail.eta'), form.declaracion.etaPendiente ? t('detail.etaPendiente') : fmtDate(form.declaracion.eta))}
+          {dato(t('expediente.digitador'), form.digitador)}
+          {dato(t('expediente.gestor'), form.gestor)}
+        </Box>
+        <Ruta status={form.status} completa />
+      </Panel>
 
-      {/* Assignment row */}
-      <Box sx={{ display: 'flex', gap: 1, mb: 2, flexWrap: 'wrap' }}>
-        <Chip icon={<Person />} variant="outlined" label={`${t('expediente.digitador')}: ${form.digitador || '—'}`} />
-        <Chip icon={<SupportAgent />} variant="outlined" color="secondary" label={`${t('expediente.gestor')}: ${form.gestor || '—'}`} />
-        {expediente.declaracion.eta && <Chip variant="outlined" label={`ETA: ${fmtDate(expediente.declaracion.eta)}`} />}
-      </Box>
-
-      <LinearProgress variant="determinate" value={progress} sx={{ mb: 3, height: 8, borderRadius: 4 }} />
+      {form.tipoExpediente === 'preliquidacion' && (
+        <Alert
+          severity="info" sx={{ mb: 2 }}
+          action={<Button color="inherit" size="small" onClick={() => setForm({ ...form, tipoExpediente: 'importacion' })}>{t('expediente.convertirImportacion')}</Button>}
+        >
+          {t('expediente.preliquidacionNota')}
+        </Alert>
+      )}
       {saved && <Alert severity="success" sx={{ mb: 2 }}>{t('expediente.saveSuccess')}</Alert>}
 
       <ExpedienteForm value={form} onChange={setForm} />
@@ -103,13 +121,9 @@ function ExpedienteDetalle({ id }: { id: string | undefined }) {
         </Alert>
       )}
 
-      <Box sx={{ mt: 2 }}>
-        <Button variant="contained" startIcon={<Save />} onClick={handleSave} disabled={errores.length > 0}>{t('expediente.save')}</Button>
-      </Box>
-
       {/* Observations persist immediately; they are not part of the Save button. */}
-      <Card sx={{ mt: 3 }}>
-        <CardContent>
+      <Panel sx={{ mt: 3 }}>
+        <Seccion>
           <ObservationsTimeline
             items={expediente.observaciones}
             onAdd={(texto, publica) => addObservacion(expediente.id, usuario, texto, publica)}
@@ -117,8 +131,8 @@ function ExpedienteDetalle({ id }: { id: string | undefined }) {
             onDelete={(obsId) => removeObservacion(expediente.id, obsId)}
             onTogglePublica={(obsId) => toggleObservacionPublica(expediente.id, obsId)}
           />
-        </CardContent>
-      </Card>
+        </Seccion>
+      </Panel>
 
       {hojaOpen && <HojaRegistroDialog expediente={expediente} onClose={() => setHojaOpen(false)} />}
 

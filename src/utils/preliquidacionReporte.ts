@@ -1,3 +1,4 @@
+import { piesContenedor } from '../data/contenedores';
 import type { EntidadAduanal, ExpedienteFormData } from '../types';
 import { findRegimen, nombreUnidad } from '../data/catalogos';
 import { normalizeDocumento } from './documento';
@@ -69,7 +70,11 @@ const documento = (e: EntidadAduanal, tipoDefault = 'RNC') => {
   return n ? `${e.tipoDocumento ?? tipoDefault}${n}` : '';
 };
 
-const pies = (tipo: string) => Number((tipo ?? '').replace(/\D/g, '')) || 0;
+/** Default file name of the exported PDF: PRELIQUIDACION_ and the BL number (Freddie, 2026-12-23). */
+export function nombrePdfPreliquidacion(f: Pick<ExpedienteFormData, 'declaracion' | 'reference'>): string {
+  const bl = (f.declaracion.docEmbarque.trim() || f.reference.trim()).replace(/[\\/:*?"<>|\s]+/g, '_');
+  return `PRELIQUIDACION${bl ? `_${bl}` : ''}.pdf`;
+}
 
 export function reportePreliquidacion(f: ExpedienteFormData, calculo: Preliquidacion, ahora: Date): ReportePreliquidacion {
   const tasa = f.valores.tasaCambio > 0 ? f.valores.tasaCambio : 0;
@@ -115,9 +120,9 @@ export function reportePreliquidacion(f: ExpedienteFormData, calculo: Preliquida
     totales: { cifRd: t.cifRd, gravamen: t.gravamen, selectivo: t.isc, itbis: t.itbis, impuestos: t.impuestos },
     furgones: contenedores.map((c) => ({ tipo: c.tipo, numero: c.numero, sello1: c.sello1, sello2: c.sello2, placa: '' })),
     cantidadPorTamano: {
-      pies20: contenedores.filter((c) => pies(c.tipo) === 20).length,
-      pies40: contenedores.filter((c) => pies(c.tipo) >= 40 && pies(c.tipo) < 45).length,
-      pies45: contenedores.filter((c) => pies(c.tipo) === 45).length,
+      pies20: contenedores.filter((c) => piesContenedor(c.tipo) === 20).length,
+      pies40: contenedores.filter((c) => piesContenedor(c.tipo) >= 40 && piesContenedor(c.tipo) < 45).length,
+      pies45: contenedores.filter((c) => piesContenedor(c.tipo) === 45).length,
     },
     valores: {
       tasaCambio: tasa,

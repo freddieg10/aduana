@@ -131,6 +131,28 @@ describe('migrateExpediente v11', () => {
   });
 });
 
+describe('migrateExpediente v12', () => {
+  const base = { id: '13', reference: 'R13', observaciones: [], digitador: '', gestor: '' };
+
+  it('moves the old approvals status and names the container types', () => {
+    const out = migrateExpediente({ ...base, status: 'en_espera_aprobaciones', contenedores: [{ id: 'c', tipo: '40RF', numero: 'X', sello1: '', sello2: '' }, { id: 'd', tipo: 'RARO', numero: 'Y', sello1: '', sello2: '' }] });
+    expect(out.status).toBe('pend_aprobaciones');
+    expect(out.contenedores.map((c) => c.tipo)).toEqual(["FURGON CERRADO DE 40' REFRIGERADO", 'RARO']);
+  });
+
+  it('treats the stored net weight as typed and prorates it, and copies the actual arrival to the ETA', () => {
+    const out = migrateExpediente({
+      ...base, status: 'registrado', declaracion: { eta: '2026-12-01', tipoDespacho: 'GENERAL' }, informacionAdicional: { fechaLlegadaReal: '2026-12-03' },
+      valores: { tasaCambio: 60, valorFobTotal: 0, seguro: 0, flete: 0, otros: 0, valorCifTotal: 0 },
+      pesoMercancia: { codigoMercancia: '', pesoBrutoKg: 0, pesoNetoKg: 90 },
+      partidas: [{ id: 'a', valorFob: 100, cantidad: 1 }, { id: 'b', valorFob: 200, cantidad: 1 }],
+    });
+    expect(out.pesoMercancia).toMatchObject({ pesoNetoKg: 90, pesoNetoDigitado: 90 });
+    expect(out.partidas.map((p) => [p.pesoKg, p.pesoProrrateado, p.suplidor])).toEqual([[30, true, ''], [60, true, '']]);
+    expect(out.declaracion).toMatchObject({ eta: '2026-12-03', etaPendiente: false });
+  });
+});
+
 describe('expedientes store: FOB and CIF are never typed in', () => {
   it('recomputes them on create and update', () => {
     const store = useExpedientesStore.getState();

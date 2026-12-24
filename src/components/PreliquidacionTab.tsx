@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, CircularProgress, Dialog, DialogActions, DialogContent,
+  Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent,
   DialogTitle, Grid, Paper, Table, TableBody, TableCell, TableContainer, TableFooter, TableHead, TableRow, Typography,
 } from '@mui/material';
-import { Calculate, PictureAsPdf, Restore } from '@mui/icons-material';
+import { Calculate, PictureAsPdf, Restore } from './iconos';
 import type { ExpedienteFormData, Partida, TasasRenglon } from '../types';
 import { cargarArancel, type Arancel } from '../data/arancel';
 import { UNIDAD_LITROS, UNIDAD_UNIDADES } from '../data/catalogos';
@@ -12,10 +12,11 @@ import { useSettingsStore } from '../store/settingsStore';
 import { preliquidar } from '../utils/preliquidacion';
 import { sugerirTasas, type TasasSugeridas } from '../utils/tasas';
 import { aplicarPreliquidacion, editarTasa, estadoRenglon, tasasVigentes } from '../utils/preliquidacionExpediente';
-import { reportePreliquidacion } from '../utils/preliquidacionReporte';
+import { nombrePdfPreliquidacion, reportePreliquidacion } from '../utils/preliquidacionReporte';
 import { fmtDateTime } from '../utils/date';
 import NumberField from './NumberField';
 import PdfPreviewDialog from './PdfPreviewDialog';
+import { Panel, Seccion } from './Panel';
 import { generarPdfPreliquidacion } from '../utils/preliquidacionPdf';
 
 interface Props {
@@ -91,7 +92,7 @@ export default function PreliquidacionTab({ value, onChange }: Props) {
   const reporte = useMemo(() => reportePreliquidacion(value, calculo, ahora), [value, calculo, ahora]);
 
   if (value.tipoExpediente === 'exportacion') {
-    return <Card><CardContent><Alert severity="info">{t('preliq.exportacion')}</Alert></CardContent></Card>;
+    return <Panel><Seccion ancha><Alert severity="info">{t('preliq.exportacion')}</Alert></Seccion></Panel>;
   }
 
   const ejecutar = (restablecer: boolean) => {
@@ -136,16 +137,15 @@ export default function PreliquidacionTab({ value, onChange }: Props) {
       <Typography variant={fuerte ? 'subtitle1' : 'body2'} sx={{ fontWeight: fuerte ? 700 : 400, fontVariantNumeric: 'tabular-nums' }}>RD$ {dinero(monto)}</Typography>
     </Box>
   );
-  const nombrePdf = `Preliquidacion_${(e.referencia || 'expediente').replace(/[^\w-]+/g, '_')}.pdf`;
   const num = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } as const;
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-      <Card><CardContent>
+      <Panel><Seccion ancha>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
           <Box sx={{ flexGrow: 1 }}>
             <Typography variant="h6" sx={{ fontWeight: 600 }}>{t('preliq.titulo')}</Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               {pre ? t('preliq.hechaEl', { fecha: fmtDateTime(pre.fecha) }) : t('preliq.noHecha')}
             </Typography>
           </Box>
@@ -180,7 +180,7 @@ export default function PreliquidacionTab({ value, onChange }: Props) {
             {' '}{t('preliq.guardar')}
           </Alert>
         )}
-      </CardContent></Card>
+      </Seccion></Panel>
 
       {pre && (
         <>
@@ -190,7 +190,7 @@ export default function PreliquidacionTab({ value, onChange }: Props) {
             </Box>
           )}
 
-          <Card><CardContent>
+          <Panel><Seccion ancha>
             <Grid container spacing={2}>
               <Grid size={{ xs: 12, md: 5 }}>
                 <Campo etiqueta={t('preliq.colecturia')} valor={e.colecturia} />
@@ -207,9 +207,9 @@ export default function PreliquidacionTab({ value, onChange }: Props) {
                 <Campo etiqueta={t('preliq.documento')} valor={e.agenteDocumento} />
               </Grid>
             </Grid>
-          </CardContent></Card>
+          </Seccion></Panel>
 
-          <Card><CardContent>
+          <Panel><Seccion ancha>
             <TableContainer component={Paper} variant="outlined">
               {/* Twelve columns: MUI's default 16px side padding alone would push the last ones out of view. */}
               <Table size="small" sx={{ '& th, & td': { px: 0.75 } }}>
@@ -246,9 +246,9 @@ export default function PreliquidacionTab({ value, onChange }: Props) {
                             {estado === 'pendiente' && <Chip size="small" color="warning" label={t('preliq.estadoPendiente')} />}
                           </Box>
                           <Typography variant="caption" sx={{ display: 'block' }}>{p.descripcion}</Typography>
-                          {arancel && s && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('preliq.segunArancel', { descripcion: s.arancel.descripcion })}</Typography>}
+                          {arancel && s && <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>{t('preliq.segunArancel', { descripcion: s.arancel.descripcion })}</Typography>}
                           {arancel && s === null && <Typography variant="caption" color="error" sx={{ display: 'block' }}>{t('preliq.noEnArancel')}</Typography>}
-                          {s?.notas.map((n) => <Typography key={n} variant="caption" color="warning.main" sx={{ display: 'block' }}>{t(`preliq.nota_${n}`)}</Typography>)}
+                          {s?.notas.map((n) => <Typography key={n} variant="caption" color="warning" sx={{ display: 'block' }}>{t(`preliq.nota_${n}`)}</Typography>)}
                         </TableCell>
                         <TableCell align="right" sx={num}>{dinero(l.cantidad)}</TableCell>
                         <TableCell>{l.unidad}</TableCell>
@@ -260,9 +260,9 @@ export default function PreliquidacionTab({ value, onChange }: Props) {
                           <CampoTasa label={t('preliq.pctIsc')} valor={vig?.isc} onChange={(n) => editar(p, { isc: n })} />
                           {vig && vig.iscEspecificoTipo !== 'ninguno' && (
                             <Box sx={{ mt: 0.5 }}>
-                              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('preliq.sobreVentaMenor')}</Typography>
+                              <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>{t('preliq.sobreVentaMenor')}</Typography>
                               <CampoTasa width={72} label={t('preliq.especifico')} valor={vig.iscEspecificoMonto} onChange={(n) => editar(p, { iscEspecificoMonto: n })} />
-                              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                              <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>
                                 {t(vig.iscEspecificoTipo === 'alcohol' ? 'preliq.porLitroAlcohol' : 'preliq.porCajetilla')}
                               </Typography>
                             </Box>
@@ -291,12 +291,12 @@ export default function PreliquidacionTab({ value, onChange }: Props) {
                 </TableFooter>
               </Table>
             </TableContainer>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>{t('preliq.totalesNota')}</Typography>
-          </CardContent></Card>
+            <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>{t('preliq.totalesNota')}</Typography>
+          </Seccion></Panel>
 
           <Grid container spacing={3}>
             <Grid size={{ xs: 12, md: 4 }}>
-              <Card sx={{ height: '100%' }}><CardContent>
+              <Panel sx={{ height: '100%' }}><Seccion ancha>
                 <Typography variant="h6" sx={{ fontWeight: 600, mb: 1 }}>{t('preliq.valores')}</Typography>
                 <Table size="small">
                   <TableHead>
@@ -316,23 +316,23 @@ export default function PreliquidacionTab({ value, onChange }: Props) {
                     ))}
                   </TableBody>
                 </Table>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>{t('preliq.tasaCambioUsada', { tasa: dinero(v.tasaCambio) })}</Typography>
-              </CardContent></Card>
+                <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>{t('preliq.tasaCambioUsada', { tasa: dinero(v.tasaCambio) })}</Typography>
+              </Seccion></Panel>
             </Grid>
 
             <Grid size={{ xs: 12, md: 4 }}>
-              <Card sx={{ height: '100%' }}><CardContent>
+              <Panel sx={{ height: '100%' }}><Seccion ancha>
                 <Typography variant="h6" sx={{ fontWeight: 600, mb: 1 }}>{t('preliq.furgones')}</Typography>
                 <Box sx={{ display: 'flex', gap: 3, mb: 1.5 }}>
                   {([['qty20', reporte.cantidadPorTamano.pies20], ['qty40', reporte.cantidadPorTamano.pies40], ['qty45', reporte.cantidadPorTamano.pies45]] as const).map(([k, n]) => (
                     <Box key={k}>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t(`preliq.${k}`)}</Typography>
+                      <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>{t(`preliq.${k}`)}</Typography>
                       <Typography variant="h6" sx={{ fontWeight: 700 }}>{n}</Typography>
                     </Box>
                   ))}
                 </Box>
                 {reporte.furgones.length === 0 ? (
-                  <Typography variant="body2" color="text.secondary">{t('preliq.sinFurgones')}</Typography>
+                  <Typography variant="body2" color="textSecondary">{t('preliq.sinFurgones')}</Typography>
                 ) : (
                   <Table size="small">
                     <TableHead>
@@ -355,11 +355,11 @@ export default function PreliquidacionTab({ value, onChange }: Props) {
                     </TableBody>
                   </Table>
                 )}
-              </CardContent></Card>
+              </Seccion></Panel>
             </Grid>
 
             <Grid size={{ xs: 12, md: 4 }}>
-              <Card sx={{ height: '100%' }}><CardContent>
+              <Panel sx={{ height: '100%' }}><Seccion ancha>
                 <Typography variant="h6" sx={{ fontWeight: 600, mb: 1 }}>{t('preliq.resumen')}</Typography>
                 {filaResumen(t('preliq.totalArancel'), res.arancel)}
                 {filaResumen(t('preliq.totalSelectivo'), res.selectivo)}
@@ -367,7 +367,7 @@ export default function PreliquidacionTab({ value, onChange }: Props) {
                 {filaResumen(t('preliq.totalImpuestos'), res.impuestos, true)}
                 {filaResumen(t('preliq.tasaServicio', { count: contenedores.length }), res.servicios)}
                 {filaResumen(sinTasas ? t('preliq.totalPagarIncompleto') : t('preliq.totalPagar'), res.totalPagar, true)}
-              </CardContent></Card>
+              </Seccion></Panel>
             </Grid>
           </Grid>
         </>
@@ -385,7 +385,7 @@ export default function PreliquidacionTab({ value, onChange }: Props) {
       {pdfAbierto && (
         <PdfPreviewDialog
           titulo={t('preliq.vistaImpresion')}
-          nombreArchivo={nombrePdf}
+          nombreArchivo={nombrePdfPreliquidacion(value)}
           generar={() => generarPdfPreliquidacion(reporte, (k, o) => t(k, o))}
           onClose={() => setPdfAbierto(false)}
         />

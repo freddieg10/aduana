@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { compararPorEta } from './eta';
 import { etaRowClass } from './eta';
 import { ExpedienteStatus } from '../types';
 
@@ -32,5 +33,24 @@ describe('etaRowClass', () => {
   it('ignores missing or invalid ETAs', () => {
     expect(etaRowClass(withEta('', ExpedienteStatus.Registrado), now)).toBe('');
     expect(etaRowClass(withEta('garbage', ExpedienteStatus.Registrado), now)).toBe('');
+  });
+});
+
+describe('orden del listado por fecha de llegada', () => {
+  const HOY = new Date(2026, 11, 23, 15).getTime();
+  const e = (id: string, eta: string, status: ExpedienteStatus = ExpedienteStatus.Registrado) =>
+    ({ id, status, declaracion: { eta, etaPendiente: !eta } }) as unknown as Parameters<typeof compararPorEta>[0] & { id: string };
+  const lista = [
+    e('pendiente-avanzado', '', ExpedienteStatus.PreLiquidado), e('pasado-viejo', '2026-02-25'), e('enero', '2027-01-05'), e('pendiente', ''),
+    e('hoy', '2026-12-23'), e('dia30-avanzado', '2026-12-30', ExpedienteStatus.Presentado), e('dia30', '2026-12-30'), e('ayer', '2026-12-22'),
+  ];
+  const orden = (d: 'asc' | 'desc') => [...lista].sort((a, b) => compararPorEta(a, b, d, HOY)).map((x) => x.id);
+
+  it('ascendente: primero los próximos a llegar, luego los ya llegados, y los pendientes al final', () => {
+    expect(orden('asc')).toEqual(['hoy', 'dia30', 'dia30-avanzado', 'enero', 'pasado-viejo', 'ayer', 'pendiente', 'pendiente-avanzado']);
+  });
+
+  it('descendente: de la fecha más lejana a la más vieja, y los pendientes también al final', () => {
+    expect(orden('desc')).toEqual(['enero', 'dia30', 'dia30-avanzado', 'hoy', 'ayer', 'pasado-viejo', 'pendiente', 'pendiente-avanzado']);
   });
 });

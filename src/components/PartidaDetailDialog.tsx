@@ -11,12 +11,14 @@ import NumberField from './NumberField';
 interface Props {
   /** The line being edited. The parent mounts this dialog only while one is open. */
   partida: Partida;
+  /** Names to choose the product's supplier from. */
+  suplidores: string[];
   onClose: () => void;
   onSave: (p: Partida) => void;
 }
 
 function Section({ children }: { children: React.ReactNode }) {
-  return <Typography variant="subtitle2" sx={{ fontWeight: 700, mt: 1 }}>{children}</Typography>;
+  return <Typography variant="subtitle2" component="h3" sx={{ mb: 1.5 }}>{children}</Typography>;
 }
 
 /**
@@ -24,7 +26,7 @@ function Section({ children }: { children: React.ReactNode }) {
  * does not show — brand/model, condition, origin certificate, alcohol grade, retail price
  * and the vehicle block. Edits are held locally and applied on Guardar.
  */
-export default function PartidaDetailDialog({ partida, onClose, onSave }: Props) {
+export default function PartidaDetailDialog({ partida, suplidores, onClose, onSave }: Props) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<Partida>(partida);
 
@@ -37,7 +39,7 @@ export default function PartidaDetailDialog({ partida, onClose, onSave }: Props)
     <Dialog open onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle>
         {t('detail.detalleRenglon')}
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+        <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>
           {draft.codigoPartida} {draft.descripcion}
         </Typography>
       </DialogTitle>
@@ -52,10 +54,16 @@ export default function PartidaDetailDialog({ partida, onClose, onSave }: Props)
             </TextField>
           </Grid>
           <Grid size={{ xs: 6, sm: 3 }}><TextField fullWidth size="small" label={t('detail.anio')} value={draft.anio} onChange={(e) => set({ anio: e.target.value })} /></Grid>
-          <Grid size={{ xs: 6, sm: 3 }}><NumberField fullWidth size="small" label={t('detail.pesoKg')} value={draft.pesoKg} onChange={(n) => set({ pesoKg: n })} /></Grid>
+          <Grid size={{ xs: 6, sm: 3 }}><NumberField fullWidth size="small" label={t('detail.pesoKg')} value={draft.pesoKg} onChange={(n) => set({ pesoKg: n, pesoProrrateado: false })} helperText={draft.pesoProrrateado ? t('detail.pesoProrrateado') : undefined} /></Grid>
           <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth size="small" label={t('detail.serial')} value={draft.serial} onChange={(e) => set({ serial: e.target.value })} /></Grid>
           <Grid size={{ xs: 12 }}><TextField fullWidth size="small" label={t('detail.especificacion')} value={draft.especificacion} onChange={(e) => set({ especificacion: e.target.value })} /></Grid>
           <Grid size={{ xs: 12 }}><TextField fullWidth size="small" multiline rows={2} label={t('detail.descripcionAdicional')} value={draft.descripcionAdicional} onChange={(e) => set({ descripcionAdicional: e.target.value })} /></Grid>
+          <Grid size={{ xs: 12 }}>
+            <TextField select fullWidth size="small" label={t('detail.suplidorProducto')} value={draft.suplidor} onChange={(e) => set({ suplidor: e.target.value })} helperText={t('detail.suplidorProductoHint')}>
+              <MenuItem value="">—</MenuItem>
+              {(draft.suplidor && !suplidores.includes(draft.suplidor) ? [draft.suplidor, ...suplidores] : suplidores).map((s) => <MenuItem key={s} value={s}>{s}</MenuItem>)}
+            </TextField>
+          </Grid>
         </Grid>
 
         <Divider sx={{ my: 2 }} />

@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert, Autocomplete, Box, Button, Card, CardContent, Divider, Grid, Link, MenuItem,
+  Alert, Autocomplete, Box, Button, Checkbox, FormControlLabel, Grid, Link, MenuItem,
   Paper, Tab, Tabs, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   TextField, Typography, IconButton,
 } from '@mui/material';
-import { Add, Delete } from '@mui/icons-material';
+import { Add, Delete, PictureAsPdf } from './iconos';
 import { ExpedienteStatus } from '../types';
 import type { ExpedienteFormData, EntidadAduanal, TipoCarga, Suplidor, Cliente, SuplidorMaestro, TipoDocumento } from '../types';
 import {
@@ -18,7 +18,13 @@ import { validarVuce, validarNoTemporal } from '../utils/vuce';
 import { MEDIOS_TRANSPORTE } from '../data/catalogos';
 import RenglonesGrid from './RenglonesGrid';
 import NumberField from './NumberField';
-import { conValoresCalculados } from '../utils/valores';
+import { conDerivados } from '../utils/derivados';
+import { resumenPeso } from '../utils/pesos';
+import { conSuplidoresDeRenglones } from '../utils/suplidores';
+import { TIPOS_CONTENEDOR } from '../data/contenedores';
+import PuntoEstado from './PuntoEstado';
+import LeerPdfDialog from './LeerPdfDialog';
+import { Panel, Seccion } from './Panel';
 import { requiereNoDeclaracion } from '../utils/estados';
 import PreliquidacionTab from './PreliquidacionTab';
 import { COUNTRIES, findCountryByCode } from '../data/countries';
@@ -28,10 +34,6 @@ import { useRelacionadosStore } from '../store/relacionadosStore';
 interface Props {
   value: ExpedienteFormData;
   onChange: (next: ExpedienteFormData) => void;
-}
-
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <Typography variant="h6" sx={{ fontWeight: 600, mb: 1 }}>{children}</Typography>;
 }
 
 const updateAt = <T,>(arr: T[], i: number, patch: Partial<T>): T[] =>
@@ -61,12 +63,13 @@ export default function ExpedienteForm({ value, onChange }: Props) {
   const remarkSiga = useSettingsStore((s) => s.remarkSiga);
 
   const [tab, setTab] = useState(0);
+  const [leerPdf, setLeerPdf] = useState(false);
   const [consignatarioEdited, setConsignatarioEdited] = useState(
     value.importador.codigo !== value.consignatario.codigo || value.importador.nombre !== value.consignatario.nombre,
   );
 
-  /* FOB and CIF are derived: every edit recomputes them, so they cannot drift from the renglones. */
-  const patch = (p: Partial<ExpedienteFormData>) => onChange(conValoresCalculados({ ...value, ...p }));
+  /* FOB, CIF, the net weight and the ETA derive from other fields: every edit recomputes them. */
+  const patch = (p: Partial<ExpedienteFormData>) => onChange(conDerivados({ ...value, ...p }));
   const d = value.declaracion;
   const setDecl = (p: Partial<ExpedienteFormData['declaracion']>) => patch({ declaracion: { ...d, ...p } });
 
@@ -106,10 +109,15 @@ export default function ExpedienteForm({ value, onChange }: Props) {
   const adminLabel = (a: { codigo: string; nombre: string; verificado: boolean }) =>
     a.verificado ? `${a.nombre} (${a.codigo})` : `${a.nombre} (${a.codigo} · ${t('detail.codigoProvisional')})`;
 
+  const peso = resumenPeso(value.partidas, value.pesoMercancia);
+  /* The expediente's own suppliers first; one picked from Relacionados is added to it. */
+  const opcionesSuplidor = [...new Set([...value.suplidores, ...suplidoresMaestro].map((s) => s.nombre).filter(Boolean))];
+  const botonPdf = <Button size="small" variant="outlined" startIcon={<PictureAsPdf />} onClick={() => setLeerPdf(true)}>{t('lectorPdf.boton')}</Button>;
+
   return (
     <Box>
-      <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
-        <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto">
+      <Box sx={{ mb: 2.5 }}>
+        <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons={false}>
           <Tab label={t('detail.tabDeclaracion')} />
           <Tab label={t('detail.tabRenglonesValores')} />
           <Tab label={t('detail.tabDocsCont')} />
@@ -121,12 +129,21 @@ export default function ExpedienteForm({ value, onChange }: Props) {
 
             {/* TAB 0 — DECLARACIÓN (declaración + partes) */}
       {tab === 0 && (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-        <Card><CardContent>
-          <SectionTitle>{t('detail.declaracion')}</SectionTitle>
+        <Panel>
+        <Seccion titulo={t('detail.declaracion')}>
           <Grid container spacing={2}>
             <Grid size={{ xs: 12, sm: 4 }}>
-              <TextField fullWidth type="date" label="ETA" value={d.eta} onChange={(e) => setDecl({ eta: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
+              <TextField
+                fullWidth type="date" label={t('detail.eta')} value={d.eta} onChange={(e) => setDecl({ eta: e.target.value })}
+                disabled={Boolean(ia.fechaLlegadaReal) || d.etaPendiente} helperText={ia.fechaLlegadaReal ? t('detail.etaBloqueada') : undefined}
+                slotProps={{ inputLabel: { shrink: true } }}
+              />
+              {!ia.fechaLlegadaReal && (
+                <FormControlLabel
+                  control={<Checkbox size="small" checked={d.etaPendiente} onChange={(e) => setDecl({ etaPendiente: e.target.checked })} />}
+                  label={t('detail.marcarEtaPendiente')}
+                />
+              )}
             </Grid>
             <Grid size={{ xs: 12, sm: 4 }}>
               <TextField
@@ -200,8 +217,8 @@ export default function ExpedienteForm({ value, onChange }: Props) {
             </Grid>
           </Grid>
 
-          <Divider sx={{ my: 3 }} />
-          <SectionTitle>{t('detail.generalInfo')}</SectionTitle>
+        </Seccion>
+        <Seccion titulo={t('detail.generalInfo')}>
           <Grid container spacing={2}>
             <Grid size={{ xs: 12 }}>
               <TextField fullWidth multiline rows={3} label={t('expediente.descripcion')} value={value.reference} onChange={(e) => patch({ reference: e.target.value })} helperText={t('detail.referenceHint')} />
@@ -215,7 +232,7 @@ export default function ExpedienteForm({ value, onChange }: Props) {
               >
                 {Object.values(ExpedienteStatus).map((s) => (
                   <MenuItem key={s} value={s} disabled={sinNoDeclaracion && requiereNoDeclaracion(s) && s !== value.status}>
-                    {t(`status.${s}`)}
+                    <PuntoEstado status={s} />{t(`status.${s}`)}
                   </MenuItem>
                 ))}
               </TextField>
@@ -233,12 +250,8 @@ export default function ExpedienteForm({ value, onChange }: Props) {
               </TextField>
             </Grid>
           </Grid>
-        </CardContent></Card>
-      
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <Card><CardContent>
-            <SectionTitle>{t('detail.importador')}</SectionTitle>
-            <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: 'block' }}>{t('detail.importadorHint')}</Typography>
+        </Seccion>
+          <Seccion titulo={t('detail.importador')} ayuda={t('detail.importadorHint')}>
             <Grid container spacing={2}>
               <Grid size={{ xs: 6, sm: 2 }}>
                 <TextField
@@ -270,10 +283,9 @@ export default function ExpedienteForm({ value, onChange }: Props) {
                 />
               </Grid>
             </Grid>
-          </CardContent></Card>
+          </Seccion>
 
-          <Card><CardContent>
-            <SectionTitle>{t('detail.agenteAduanal')}</SectionTitle>
+          <Seccion titulo={t('detail.agenteAduanal')}>
             <Grid container spacing={2}>
               <Grid size={{ xs: 6, sm: 2 }}>
                 <TextField
@@ -294,11 +306,9 @@ export default function ExpedienteForm({ value, onChange }: Props) {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth label={t('detail.nombre')} value={value.agenteAduanal.nombre} onChange={(e) => patch({ agenteAduanal: { ...value.agenteAduanal, nombre: e.target.value } })} /></Grid>
             </Grid>
-          </CardContent></Card>
+          </Seccion>
 
-          <Card><CardContent>
-            <SectionTitle>{t('detail.consignatario')}</SectionTitle>
-            <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: 'block' }}>{t('detail.consignatarioHint')}</Typography>
+          <Seccion titulo={t('detail.consignatario')} ayuda={t('detail.consignatarioHint')}>
             <Grid container spacing={2}>
               <Grid size={{ xs: 6, sm: 2 }}>
                 <TextField
@@ -312,19 +322,16 @@ export default function ExpedienteForm({ value, onChange }: Props) {
               <Grid size={{ xs: 6, sm: 4 }}><TextField fullWidth label={t('detail.documento')} value={value.consignatario.codigo} onChange={(e) => setConsignatario({ ...value.consignatario, codigo: e.target.value })} /></Grid>
               <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth label={t('detail.nombre')} value={value.consignatario.nombre} onChange={(e) => setConsignatario({ ...value.consignatario, nombre: e.target.value })} /></Grid>
             </Grid>
-          </CardContent></Card>
+          </Seccion>
 
-          <Card><CardContent>
-            <SectionTitle>{t('detail.compradorExportacion')}</SectionTitle>
+          <Seccion titulo={t('detail.compradorExportacion')}>
             <Grid container spacing={2}>
               <Grid size={{ xs: 12, sm: 4 }}><TextField fullWidth label={t('detail.codigo')} value={value.compradorExportacion.codigo} onChange={(e) => patch({ compradorExportacion: { ...value.compradorExportacion, codigo: e.target.value } })} /></Grid>
               <Grid size={{ xs: 12, sm: 8 }}><TextField fullWidth label={t('detail.nombre')} value={value.compradorExportacion.nombre} onChange={(e) => patch({ compradorExportacion: { ...value.compradorExportacion, nombre: e.target.value } })} /></Grid>
             </Grid>
-          </CardContent></Card>
+          </Seccion>
 
-          <Card><CardContent>
-            <SectionTitle>{t('detail.suplidores')} ({value.suplidores.length})</SectionTitle>
-            <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: 'block' }}>{t('detail.selectSuplidor')}</Typography>
+          <Seccion titulo={<>{t('detail.suplidores')} ({value.suplidores.length})</>} ayuda={t('detail.selectSuplidor')}>
             {value.suplidores.map((sup, i) => (
               <Grid container spacing={2} key={i} sx={{ mb: 1, alignItems: 'center' }}>
                 <Grid size={{ xs: 12, sm: 3 }}>
@@ -356,21 +363,21 @@ export default function ExpedienteForm({ value, onChange }: Props) {
               </Grid>
             ))}
             <Button size="small" startIcon={<Add />} onClick={() => patch({ suplidores: [...value.suplidores, { codigo: '', nombre: '', nacionalidad: '' }] })}>{t('detail.addSuplidor')}</Button>
-          </CardContent></Card>
-        </Box>
+          </Seccion>
       
-        </Box>
+        </Panel>
       )}
 
       {/* TAB 1 — RENGLONES & VALORES */}
       {tab === 1 && (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <Card><CardContent>
-            <RenglonesGrid partidas={value.partidas} onChange={(partidas) => patch({ partidas })} />
-          </CardContent></Card>
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <Card><CardContent>
-            <SectionTitle>{t('detail.valores')}</SectionTitle>
+        <Panel>
+          <Seccion ancha>
+            <RenglonesGrid
+              partidas={value.partidas} suplidores={opcionesSuplidor}
+              onChange={(partidas) => patch(conSuplidoresDeRenglones(value.suplidores, partidas, suplidoresMaestro))}
+            />
+          </Seccion>
+          <Seccion titulo={t('detail.valores')}>
             <Grid container spacing={2}>
               <Grid size={{ xs: 12, sm: 4 }}>
                 <NumberField
@@ -404,10 +411,9 @@ export default function ExpedienteForm({ value, onChange }: Props) {
                 />
               </Grid>
             </Grid>
-          </CardContent></Card>
+          </Seccion>
 
-          <Card><CardContent>
-            <SectionTitle>{t('detail.regimenAduanero')}</SectionTitle>
+          <Seccion titulo={t('detail.regimenAduanero')}>
             <Grid container spacing={2}>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField select fullWidth label={t('detail.regimenAduanero')} value={value.regimenAduanero.codigo} onChange={(e) => handleRegimenChange(e.target.value)}>
@@ -426,26 +432,39 @@ export default function ExpedienteForm({ value, onChange }: Props) {
                 </TextField>
               </Grid>
             </Grid>
-          </CardContent></Card>
+          </Seccion>
 
-          <Card><CardContent>
-            <SectionTitle>{t('detail.pesoMercancia')}</SectionTitle>
+          <Seccion titulo={t('detail.pesoMercancia')}>
             <Grid container spacing={2}>
               <Grid size={{ xs: 12, sm: 4 }}><TextField fullWidth label={t('detail.codigoMercancia')} value={value.pesoMercancia.codigoMercancia} onChange={(e) => patch({ pesoMercancia: { ...value.pesoMercancia, codigoMercancia: e.target.value } })} /></Grid>
               <Grid size={{ xs: 12, sm: 4 }}><NumberField fullWidth label={t('detail.pesoBrutoKg')} value={value.pesoMercancia.pesoBrutoKg} onChange={(n) => patch({ pesoMercancia: { ...value.pesoMercancia, pesoBrutoKg: n } })} /></Grid>
-              <Grid size={{ xs: 12, sm: 4 }}><NumberField fullWidth label={t('detail.pesoNetoKg')} value={value.pesoMercancia.pesoNetoKg} onChange={(n) => patch({ pesoMercancia: { ...value.pesoMercancia, pesoNetoKg: n } })} /></Grid>
+              <Grid size={{ xs: 12, sm: 4 }}>
+                {value.partidas.length > 0 && peso.sinPeso === 0 ? (
+                  <TextField
+                    fullWidth label={t('detail.pesoNetoKg')} value={dinero(value.pesoMercancia.pesoNetoKg)}
+                    helperText={t('detail.pesoNetoSuma')} slotProps={{ input: { readOnly: true }, htmlInput: { 'aria-readonly': true } }} sx={soloLectura}
+                  />
+                ) : (
+                  <NumberField
+                    fullWidth label={t('detail.pesoNetoKg')} value={value.pesoMercancia.pesoNetoDigitado || value.pesoMercancia.pesoNetoKg}
+                    onChange={(n) => patch({ pesoMercancia: { ...value.pesoMercancia, pesoNetoDigitado: n } })}
+                    error={peso.insuficiente}
+                    helperText={peso.insuficiente ? t('detail.pesoNetoInsuficiente', { propios: dinero(peso.propios) })
+                      : peso.porProrratear > 0 ? t('detail.pesoNetoProrrateado', { kg: dinero(peso.porProrratear), count: peso.sinPeso })
+                        : t('detail.pesoNetoAyuda')}
+                  />
+                )}
+              </Grid>
             </Grid>
-          </CardContent></Card>
-        </Box>
+          </Seccion>
       
-        </Box>
+        </Panel>
       )}
 
       {/* TAB 2 — DOCUMENTOS & CONTENEDORES */}
       {tab === 2 && (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <Card><CardContent>
-            <SectionTitle>{t('detail.documentos')} ({value.documentos.length})</SectionTitle>
+        <Panel>
+          <Seccion ancha titulo={<>{t('detail.documentos')} ({value.documentos.length})</>}>
             <TableContainer component={Paper} variant="outlined">
               <Table size="small">
                 <TableHead>
@@ -463,7 +482,7 @@ export default function ExpedienteForm({ value, onChange }: Props) {
                       <TableCell><TextField size="small" variant="standard" value={doc.numeroFactura} onChange={(e) => patch({ documentos: updateAt(value.documentos, i, { numeroFactura: e.target.value }) })} /></TableCell>
                       <TableCell><TextField size="small" variant="standard" type="date" value={doc.fechaFactura} onChange={(e) => patch({ documentos: updateAt(value.documentos, i, { fechaFactura: e.target.value }) })} /></TableCell>
                       <TableCell><TextField size="small" variant="standard" value={doc.codigoSuplidor} onChange={(e) => patch({ documentos: updateAt(value.documentos, i, { codigoSuplidor: e.target.value }) })} /></TableCell>
-                      <TableCell align="right"><NumberField size="small" variant="standard" value={doc.valorFactura} onChange={(n) => patch({ documentos: updateAt(value.documentos, i, { valorFactura: n }) })} sx={{ width: 120 }} /></TableCell>
+                      <TableCell align="right"><NumberField size="small" variant="standard" value={doc.valorFactura} onChange={(n) => patch({ documentos: updateAt(value.documentos, i, { valorFactura: n }) })} sx={{ width: 120, '& input': { textAlign: 'right' } }} /></TableCell>
                       <TableCell><IconButton size="small" color="error" onClick={() => patch({ documentos: value.documentos.filter((_, idx) => idx !== i) })}><Delete fontSize="small" /></IconButton></TableCell>
                     </TableRow>
                   ))}
@@ -471,10 +490,9 @@ export default function ExpedienteForm({ value, onChange }: Props) {
               </Table>
             </TableContainer>
             <Button size="small" startIcon={<Add />} sx={{ mt: 1 }} onClick={() => patch({ documentos: [...value.documentos, { id: crypto.randomUUID(), numeroFactura: '', fechaFactura: '', codigoSuplidor: '', valorFactura: 0 }] })}>{t('detail.addDocumento')}</Button>
-          </CardContent></Card>
+          </Seccion>
 
-          <Card><CardContent>
-            <SectionTitle>{t('detail.contenedores')} ({value.contenedores.length})</SectionTitle>
+          <Seccion ancha titulo={<>{t('detail.contenedores')} ({value.contenedores.length})</>} acciones={botonPdf}>
             <Grid container spacing={2} sx={{ mb: 2 }}>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField select fullWidth label={t('detail.tipoCarga')} value={value.tipoCarga} onChange={(e) => patch({ tipoCarga: e.target.value as TipoCarga })}>
@@ -497,7 +515,12 @@ export default function ExpedienteForm({ value, onChange }: Props) {
                 <TableBody>
                   {value.contenedores.map((c, i) => (
                     <TableRow key={c.id}>
-                      <TableCell><TextField size="small" variant="standard" value={c.tipo} onChange={(e) => patch({ contenedores: updateAt(value.contenedores, i, { tipo: e.target.value }) })} /></TableCell>
+                      <TableCell sx={{ minWidth: 300 }}>
+                        <TextField select fullWidth size="small" variant="standard" value={c.tipo} onChange={(e) => patch({ contenedores: updateAt(value.contenedores, i, { tipo: e.target.value }) })}>
+                          <MenuItem value="">—</MenuItem>
+                          {withCurrent(TIPOS_CONTENEDOR, c.tipo).map((x) => <MenuItem key={x} value={x}>{x}</MenuItem>)}
+                        </TextField>
+                      </TableCell>
                       <TableCell><TextField size="small" variant="standard" value={c.numero} onChange={(e) => patch({ contenedores: updateAt(value.contenedores, i, { numero: e.target.value }) })} /></TableCell>
                       <TableCell><TextField size="small" variant="standard" value={c.sello1} onChange={(e) => patch({ contenedores: updateAt(value.contenedores, i, { sello1: e.target.value }) })} /></TableCell>
                       <TableCell><TextField size="small" variant="standard" value={c.sello2} onChange={(e) => patch({ contenedores: updateAt(value.contenedores, i, { sello2: e.target.value }) })} /></TableCell>
@@ -508,16 +531,13 @@ export default function ExpedienteForm({ value, onChange }: Props) {
               </Table>
             </TableContainer>
             <Button size="small" startIcon={<Add />} sx={{ mt: 1 }} onClick={() => patch({ contenedores: [...value.contenedores, { id: crypto.randomUUID(), tipo: '', numero: '', sello1: '', sello2: '' }] })}>{t('detail.addContenedor')}</Button>
-          </CardContent></Card>
-        </Box>
-      
+          </Seccion>
+        </Panel>
       )}
 
       {/* TAB 3 — INFORMACIÓN ADICIONAL (completes the hoja de registro and the DUA header) */}
       {tab === 3 && (
-        <Card><CardContent>
-          <SectionTitle>{t('detail.tabInfoAdicional')}</SectionTitle>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>{t('detail.infoAdicionalHint')}</Typography>
+        <Panel><Seccion titulo={t('detail.tabInfoAdicional')} ayuda={t('detail.infoAdicionalHint')} acciones={botonPdf}>
           <Grid container spacing={2}>
             <Grid size={{ xs: 12, sm: 4 }}>
               <TextField
@@ -558,15 +578,12 @@ export default function ExpedienteForm({ value, onChange }: Props) {
             </Grid>
             <Grid size={{ xs: 12 }}><TextField fullWidth multiline rows={3} label={t('detail.notasHojaRegistro')} value={ia.notasHojaRegistro} onChange={(e) => setIa({ notasHojaRegistro: e.target.value })} /></Grid>
           </Grid>
-        </CardContent></Card>
-      
+        </Seccion></Panel>
       )}
 
       {/* TAB 4 — VUCE */}
       {tab === 4 && (
-        <Card><CardContent>
-          <SectionTitle>{t('detail.tabVuce')}</SectionTitle>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>{t('detail.vuceHint')}</Typography>
+        <Panel><Seccion ancha titulo={t('detail.tabVuce')} ayuda={t('detail.vuceHint')}>
 
           {noTemporal.length > 0 && (
             <Alert severity="error" sx={{ mb: 2 }}>
@@ -604,7 +621,7 @@ export default function ExpedienteForm({ value, onChange }: Props) {
                       <TableCell>{h.permiso}</TableCell>
                       <TableCell>{h.entidad}</TableCell>
                       <TableCell align="center">
-                        <Typography variant="caption" color={h.documentado ? 'success.main' : 'warning.main'}>
+                        <Typography variant="caption" color={h.documentado ? 'success' : 'warning'}>
                           {h.documentado ? t('detail.vuceDocumentado') : t('detail.vucePendiente')}
                         </Typography>
                       </TableCell>
@@ -614,12 +631,13 @@ export default function ExpedienteForm({ value, onChange }: Props) {
               </Table>
             </TableContainer>
           )}
-        </CardContent></Card>
-      
+        </Seccion></Panel>
       )}
 
       {/* TAB 5 — PRELIQUIDACIÓN (mounted only while open: it lazy-loads the arancel) */}
       {tab === 5 && <PreliquidacionTab value={value} onChange={onChange} />}
+
+      {leerPdf && <LeerPdfDialog value={value} onAplicar={onChange} onClose={() => setLeerPdf(false)} />}
 
     </Box>
   );

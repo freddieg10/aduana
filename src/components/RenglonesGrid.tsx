@@ -1,9 +1,12 @@
 import { createContext, useContext, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Box, Button, IconButton, ListItemIcon, ListItemText, MenuItem, Tooltip, Typography } from '@mui/material';
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, ListItemIcon, ListItemText, MenuItem, Tooltip, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
-import { Add, ArrowBack, ArrowForward, ContentCopy, Delete, DragIndicator, RestartAlt, TableView, Upload, Visibility, WarningAmber } from '@mui/icons-material';
-import { DataGrid, GridColumnMenu, type GridColDef, type GridColumnMenuItemProps, type GridColumnMenuProps } from '@mui/x-data-grid';
+import { Add, ArrowBack, ArrowForward, ContentCopy, Delete, DeleteSweep, DragIndicator, RestartAlt, SelectAll, TableView, Upload, Visibility, WarningAmber } from './iconos';
+import {
+  DataGrid, GridColumnMenu, gridFilteredSortedRowIdsSelector, useGridApiRef,
+  type GridColDef, type GridColumnMenuItemProps, type GridColumnMenuProps, type GridRowSelectionModel,
+} from '@mui/x-data-grid';
 import type { Partida } from '../types';
 import { UNIDADES } from '../data/catalogos';
 import { COUNTRIES } from '../data/countries';
@@ -16,6 +19,8 @@ import { cargarPreferencias, guardarPreferencias, moverAntesDe, moverUnPaso, ord
 
 interface Props {
   partidas: Partida[];
+  /** Supplier names the detail dialog offers. */
+  suplidores: string[];
   onChange: (partidas: Partida[]) => void;
 }
 
@@ -23,7 +28,7 @@ interface Props {
 const faltaCodigoProducto = (p: Partida) => exigeArticuloRegistrado(p.codigoPartida) && !p.codigoProducto.trim();
 
 /** Editable numbers show 0 as an empty cell, so there is no default 0 to delete before typing. */
-const numeroEditable = (campo: 'cantidad' | 'valorFob'): Partial<GridColDef<Partida>> => ({
+const numeroEditable = (campo: 'cantidad' | 'valorFob' | 'pesoKg'): Partial<GridColDef<Partida>> => ({
   type: 'number',
   editable: true,
   valueGetter: (v: number) => v || null,
@@ -107,10 +112,13 @@ function MenuColumna(props: GridColumnMenuProps) {
  * The renglones of an expediente as a data grid: columns can be resized and filtered, cells
  * are edited in place (double click or Enter), and the per-line detail opens from the eye.
  */
-export default function RenglonesGrid({ partidas, onChange }: Props) {
+export default function RenglonesGrid({ partidas, suplidores, onChange }: Props) {
   const { t } = useTranslation();
   const fileRef = useRef<HTMLInputElement>(null);
   const [detalleId, setDetalleId] = useState<string | null>(null);
+  const [seleccion, setSeleccion] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() });
+  const [borrado, setBorrado] = useState<'seleccionados' | 'todos' | null>(null);
+  const apiRef = useGridApiRef();
   const [importError, setImportError] = useState('');
   const [importWarning, setImportWarning] = useState('');
   const [prefs, setPrefsState] = useState<PreferenciasColumnas>(() => cargarPreferencias(GRID));
@@ -169,7 +177,7 @@ export default function RenglonesGrid({ partidas, onChange }: Props) {
     { field: 'codigoPartida', headerName: t('detail.codigoPartida'), width: 120, editable: true },
     { field: 'codigoProducto', headerName: t('detail.codigoProducto'), width: 130, editable: true },
     { field: 'descripcion', headerName: t('detail.descripcion'), flex: 1, minWidth: 220, editable: true },
-    { field: 'organico', headerName: t('detail.organico'), type: 'boolean', width: 90, editable: true },
+    { field: 'organico', headerName: t('detail.organico'), type: 'boolean', width: 105, editable: true },
     { field: 'cantidad', headerName: t('detail.cantidad'), width: 110, ...numeroEditable('cantidad') },
     {
       field: 'unidad', headerName: t('detail.unidad'), width: 160, editable: true, type: 'singleSelect',
@@ -183,6 +191,12 @@ export default function RenglonesGrid({ partidas, onChange }: Props) {
     {
       field: 'unitario', headerName: t('detail.unitario'), type: 'number', width: 110, description: t('detail.unitarioAuto'),
       valueFormatter: (v: number) => (v ? v.toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 }) : ''),
+    },
+    {
+      field: 'pesoKg', headerName: t('detail.pesoKg'), width: 110, description: t('detail.pesoColumna'), ...numeroEditable('pesoKg'),
+      // Typing a weight makes it the line's own; emptying it gives the line back its share.
+      valueSetter: (v: number | null, row) => ({ ...row, pesoKg: Number(v) || 0, pesoProrrateado: false }),
+      cellClassName: ({ row }) => (row.pesoProrrateado ? 'peso-prorrateado' : ''),
     },
     { field: 'facturaDva', headerName: t('detail.facturaDva'), width: 110, editable: true },
     // clonar/borrar close over the current partidas, so the columns follow them.
@@ -206,25 +220,52 @@ export default function RenglonesGrid({ partidas, onChange }: Props) {
     restablecer: () => actualizarPrefs(() => ({ orden: [], anchos: {} })),
   };
 
+  /* Lines selected and still there: deleting or importing does not leave stale ids behind. */
+  const elegidos = partidas.filter((p) => seleccion.ids.has(p.id));
+  /* As the header's checkbox does, a filter in force limits it to what is on screen. */
+  const seleccionarTodo = () => setSeleccion({ type: 'include', ids: new Set(gridFilteredSortedRowIdsSelector(apiRef)) });
+  const limpiarSeleccion = () => setSeleccion({ type: 'include', ids: new Set() });
+  const confirmarBorrado = () => {
+    onChange(borrado === 'todos' ? [] : partidas.filter((p) => !seleccion.ids.has(p.id)));
+    limpiarSeleccion();
+    setBorrado(null);
+  };
+
   const detalle = partidas.find((p) => p.id === detalleId);
   const sinCodigo = partidas.filter(faltaCodigoProducto).length;
 
   return (
     <Box>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 1, flexWrap: 'wrap' }}>
-        <Typography variant="h6" sx={{ fontWeight: 600 }}>{t('detail.renglones')} ({partidas.length})</Typography>
+        <Typography variant="h6" component="h2">{t('detail.renglones')} ({partidas.length})</Typography>
         <Box sx={{ flexGrow: 1 }} />
         <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" hidden onChange={importar} />
         <Button variant="outlined" size="small" startIcon={<Upload />} onClick={() => fileRef.current?.click()}>{t('detail.importRenglonesXlsx')}</Button>
         <Button size="small" startIcon={<TableView />} onClick={descargarPlanillaBase}>{t('importExport.descargarPlanilla')}</Button>
       </Box>
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>{t('detail.renglonesHint')}</Typography>
+      <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mb: 1 }}>{t('detail.renglonesHint')}</Typography>
       {importError && <Alert severity="error" sx={{ mb: 2 }}>{importError}</Alert>}
       {importWarning && <Alert severity="warning" sx={{ mb: 2 }} onClose={() => setImportWarning('')}>{importWarning}</Alert>}
       {sinCodigo > 0 && <Alert severity="warning" icon={<WarningAmber />} sx={{ mb: 2 }}>{t('detail.renglonesSinCodigo', { count: sinCodigo })}</Alert>}
 
+      {partidas.length > 0 && (
+        <Box sx={{ display: 'flex', gap: 1, mb: 1, flexWrap: 'wrap', alignItems: 'center' }}>
+          {elegidos.length < partidas.length && <Button size="small" startIcon={<SelectAll />} onClick={seleccionarTodo}>{t('detail.seleccionarTodo')}</Button>}
+          {elegidos.length > 0 && (
+            <>
+              <Button size="small" onClick={limpiarSeleccion}>{t('detail.quitarSeleccion')}</Button>
+              <Button size="small" color="error" variant="outlined" startIcon={<Delete />} onClick={() => setBorrado('seleccionados')}>
+                {t('detail.eliminarSeleccionados', { count: elegidos.length })}
+              </Button>
+            </>
+          )}
+          <Button size="small" color="error" startIcon={<DeleteSweep />} onClick={() => setBorrado('todos')}>{t('detail.eliminarTodos')}</Button>
+        </Box>
+      )}
+
       <MoverColumnas.Provider value={mover}>
       <DataGrid
+        apiRef={apiRef}
         rows={partidas}
         columns={columnas}
         slots={{ columnMenu: MenuColumna }}
@@ -232,13 +273,18 @@ export default function RenglonesGrid({ partidas, onChange }: Props) {
         autoHeight
         density="compact"
         showToolbar
+        checkboxSelection
         disableRowSelectionOnClick
+        disableRowSelectionExcludeModel
+        rowSelectionModel={seleccion}
+        onRowSelectionModelChange={setSeleccion}
         processRowUpdate={(nuevo) => { const p = withDerived(nuevo); reemplazar(p); return p; }}
         getRowClassName={({ row }) => (faltaCodigoProducto(row) ? 'renglon-sin-codigo' : '')}
         pageSizeOptions={[25, 50, 100]}
         initialState={{ pagination: { paginationModel: { pageSize: 100 } } }}
         sx={{
-          mb: 2,
+          mb: 2, border: 1, borderColor: 'divider',
+          '& .peso-prorrateado': { fontStyle: 'italic', color: 'text.secondary' },
           '& .renglon-sin-codigo, & .renglon-sin-codigo:hover': { bgcolor: (theme) => alpha(theme.palette.warning.main, 0.2) },
           '& .renglon-sin-codigo.Mui-selected': { bgcolor: (theme) => alpha(theme.palette.warning.main, 0.3) },
         }}
@@ -253,10 +299,20 @@ export default function RenglonesGrid({ partidas, onChange }: Props) {
         </Typography>
       </Box>
 
+      {borrado && <Dialog open onClose={() => setBorrado(null)}>
+        <DialogTitle>{t(borrado === 'todos' ? 'detail.eliminarTodos' : 'detail.eliminarSeleccionadosTitulo')}</DialogTitle>
+        <DialogContent>{t('detail.confirmarBorrarRenglones', { count: borrado === 'todos' ? partidas.length : elegidos.length })}</DialogContent>
+        <DialogActions>
+          <Button onClick={() => setBorrado(null)}>{t('common.cancel')}</Button>
+          <Button color="error" variant="contained" onClick={confirmarBorrado}>{t('expediente.delete')}</Button>
+        </DialogActions>
+      </Dialog>}
+
       {detalle && (
         <PartidaDetailDialog
           key={detalle.id}
           partida={detalle}
+          suplidores={suplidores}
           onClose={() => setDetalleId(null)}
           onSave={(p) => { reemplazar(p); setDetalleId(null); }}
         />

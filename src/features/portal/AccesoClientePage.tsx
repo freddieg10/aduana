@@ -1,8 +1,10 @@
 import { useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Alert, Box, Button, Card, CardContent, CircularProgress, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
 import { useAuthStore, parseAccessToken } from '../../store/authStore';
+import Marca from '../../components/Marca';
+import { Panel } from '../../components/Panel';
 
 /**
  * Landing for a client access link (`#/acceso/<token>`). Signs the visitor in as the cliente
@@ -30,9 +32,8 @@ export default function AccesoClientePage() {
 
   return (
     <Box sx={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: 'background.default' }}>
-      <Card sx={{ width: 420, mx: 2 }}>
-        <CardContent sx={{ textAlign: 'center' }}>
-          <Typography variant="h5" sx={{ fontWeight: 700, mb: 2 }}>Aduana</Typography>
+      <Panel sx={{ width: 420, mx: 2, p: 4, textAlign: 'center' }}>
+          <Box sx={{ mb: 3, display: 'flex', justifyContent: 'center' }}><Marca tamano={1.375} /></Box>
           {error ? (
             <>
               <Alert severity="error" sx={{ mb: 2 }}>{t('portal.enlaceInvalido')}</Alert>
@@ -41,11 +42,10 @@ export default function AccesoClientePage() {
           ) : (
             <>
               <CircularProgress size={28} sx={{ my: 2 }} />
-              <Typography variant="body2" color="text.secondary">{t('portal.verificandoEnlace')}</Typography>
+              <Typography variant="body2" color="textSecondary">{t('portal.verificandoEnlace')}</Typography>
             </>
           )}
-        </CardContent>
-      </Card>
+      </Panel>
     </Box>
   );
 }

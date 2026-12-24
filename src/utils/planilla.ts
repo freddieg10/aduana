@@ -51,6 +51,8 @@ export const COLUMNAS_RENGLONES: Columna[] = [
   { titulo: 'DESCRIPCION', ancho: 61 },
   { titulo: 'UNITARIO', ancho: 11 },
   { titulo: 'FACTURA', ancho: 15 },
+  // Not in the original: added on 2026-12-23 so a shipment with several suppliers says whose each product is.
+  { titulo: 'SUPLIDOR', ancho: 30 },
 ];
 
 /** The CAMPO column of the EXPEDIENTE sheet, in the template's order. */

@@ -5,7 +5,8 @@ import type { Expediente, InformacionAdicional, Observacion, Partida } from '../
 import { ADMINISTRACIONES, AGENTE_ADUANAL_DEFAULT, REMARK_ESTANDAR, DIGITADORES, GESTORES, PAIS_RD, TIPO_DESPACHO_DEFAULT, TIPO_DESPACHO_LEGACY } from '../data/catalogos';
 import { parseLegacyNotes, makeObservacion } from '../utils/observaciones';
 import { migratePartida } from '../utils/partida';
-import { conValoresCalculados } from '../utils/valores';
+import { conDerivados } from '../utils/derivados';
+import { tipoContenedor } from '../data/contenedores';
 import { ESTADO_LEGACY } from '../utils/estados';
 
 /** Seed tariff lines list only the interesting fields; the rest come from the defaults. */
@@ -29,7 +30,7 @@ const SEED_RAW: Expediente[] = [
   {
     id: '1', reference: 'FALTA BL FAC 4600527', tipoExpediente: 'importacion', status: ExpedienteStatus.Presentado,
     declaracion: {
-      idSecuencia: '4721', eta: '2026-02-25', tipoDespacho: 'NO MANIFIESTO',
+      idSecuencia: '4721', eta: '2026-02-25', etaPendiente: false, tipoDespacho: 'NO MANIFIESTO',
       administracionCodigo: '10030', administracionNombre: 'ADMINISTRACION HAINA ORIENTAL',
       noDeclaracion: 'FALTA BL FAC 4600527', docEmbarque: 'FALTA BL',
       depositoDestino: '', puertoEntrada: '',
@@ -45,7 +46,7 @@ const SEED_RAW: Expediente[] = [
     contenedores: [], tipoCarga: 'contenedores',
     valores: { tasaCambio: 65.00, valorFobTotal: 11540.89, seguro: 1.00, flete: 1.00, otros: 0.00, valorCifTotal: 11542.89 },
     regimenAduanero: { codigo: '1', nombre: 'DESPACHO A CONSUMO', acuerdo: '' },
-    pesoMercancia: { codigoMercancia: '236404', pesoBrutoKg: 0, pesoNetoKg: 0 },
+    pesoMercancia: { codigoMercancia: '236404', pesoBrutoKg: 0, pesoNetoKg: 0, pesoNetoDigitado: 0 },
     partidas: [
       sp({ id: 'p1', codigoPartida: '4818.30.00', descripcion: 'SERVILLETA SUAO 40X40 BLANCA (SP4020)', organico: false, cantidad: 1430.5, unidad: 'KILOGRAMOS', paisOrigen: 'ESPAÑA', valorFob: 3456.00, unitario: 2.4159, facturaDva: '4600527' }),
       sp({ id: 'p2', codigoPartida: '4818.30.00', descripcion: 'SERVILLETA SUAO 40X40 FLORES (SP4077)', organico: false, cantidad: 966.5, unidad: 'KILOGRAMOS', paisOrigen: 'ESPAÑA', valorFob: 2592.00, unitario: 2.6818, facturaDva: '4600527' }),
@@ -65,7 +66,7 @@ const SEED_RAW: Expediente[] = [
   {
     id: '2', reference: 'DEC-2026-002', tipoExpediente: 'importacion', status: ExpedienteStatus.Registrado,
     declaracion: {
-      idSecuencia: '4722', eta: '2026-04-25', tipoDespacho: 'GENERAL',
+      idSecuencia: '4722', eta: '2026-04-25', etaPendiente: false, tipoDespacho: 'GENERAL',
       administracionCodigo: '10070', administracionNombre: 'ADMINISTRACION PUERTO PLATA',
       noDeclaracion: 'DEC-2026-002', docEmbarque: 'HLCU-2026-45678',
       depositoDestino: '', puertoEntrada: 'Puerto Plata',
@@ -78,10 +79,10 @@ const SEED_RAW: Expediente[] = [
     compradorExportacion: { codigo: '0', nombre: '' },
     suplidores: [{ tipoDocumento: 'TID', codigo: 'IN-AAACM1234A', nombre: 'Mumbai Textiles Co.', nacionalidad: 'INDIA' }],
     documentos: [{ id: 'd1', numeroFactura: '5002', fechaFactura: '2026-04-01', codigoSuplidor: 'IN-AAACM1234A', valorFactura: 6000 }],
-    contenedores: [{ id: 'c1', tipo: '20', numero: 'HLCU-4567890', sello1: 'S001', sello2: '' }], tipoCarga: 'contenedores',
+    contenedores: [{ id: 'c1', tipo: "FURGON CERRADO DE 20'", numero: 'HLCU-4567890', sello1: 'S001', sello2: '' }], tipoCarga: 'contenedores',
     valores: { tasaCambio: 65.00, valorFobTotal: 6000.00, seguro: 50.00, flete: 800.00, otros: 0.00, valorCifTotal: 6850.00 },
     regimenAduanero: { codigo: '1', nombre: 'DESPACHO A CONSUMO', acuerdo: '' },
-    pesoMercancia: { codigoMercancia: '520811', pesoBrutoKg: 2500, pesoNetoKg: 2200 },
+    pesoMercancia: { codigoMercancia: '520811', pesoBrutoKg: 2500, pesoNetoKg: 2200, pesoNetoDigitado: 2200 },
     partidas: [
       sp({ id: 'p10', codigoPartida: '5208.11.01', descripcion: 'Telas de algodón crudo sin blanquear', organico: false, cantidad: 500, unidad: 'KILOGRAMOS', paisOrigen: 'INDIA', valorFob: 6000.00, unitario: 12.00, facturaDva: '5002' }),
     ],
@@ -93,7 +94,7 @@ const SEED_RAW: Expediente[] = [
   {
     id: '3', reference: 'DEC-2026-003', tipoExpediente: 'importacion', status: ExpedienteStatus.Completo,
     declaracion: {
-      idSecuencia: '4700', eta: '2026-03-15', tipoDespacho: 'GENERAL',
+      idSecuencia: '4700', eta: '2026-03-15', etaPendiente: false, tipoDespacho: 'GENERAL',
       administracionCodigo: '10010', administracionNombre: 'ADMINISTRACION SANTO DOMINGO',
       noDeclaracion: 'DEC-2026-003', docEmbarque: 'COSCO-2026-11223',
       depositoDestino: 'Almacén Central', puertoEntrada: 'Santo Domingo',
@@ -106,10 +107,10 @@ const SEED_RAW: Expediente[] = [
     compradorExportacion: { codigo: '0', nombre: '' },
     suplidores: [{ tipoDocumento: 'TID', codigo: 'CN-91440300MA5', nombre: 'Shenzhen Electronics Ltd', nacionalidad: 'CHINA' }],
     documentos: [{ id: 'd2', numeroFactura: '4980', fechaFactura: '2026-02-20', codigoSuplidor: 'CN-91440300MA5', valorFactura: 10500 }],
-    contenedores: [{ id: 'c2', tipo: '40', numero: 'COSCO-1122334', sello1: 'S100', sello2: 'S101' }], tipoCarga: 'contenedores',
+    contenedores: [{ id: 'c2', tipo: "FURGON CERRADO DE 40'", numero: 'COSCO-1122334', sello1: 'S100', sello2: 'S101' }], tipoCarga: 'contenedores',
     valores: { tasaCambio: 65.00, valorFobTotal: 10500.00, seguro: 100.00, flete: 1200.00, otros: 50.00, valorCifTotal: 11850.00 },
     regimenAduanero: { codigo: '1', nombre: 'DESPACHO A CONSUMO', acuerdo: '' },
-    pesoMercancia: { codigoMercancia: '854231', pesoBrutoKg: 800, pesoNetoKg: 750 },
+    pesoMercancia: { codigoMercancia: '854231', pesoBrutoKg: 800, pesoNetoKg: 750, pesoNetoDigitado: 750 },
     partidas: [
       sp({ id: 'p20', codigoPartida: '8542.31.01', descripcion: 'Componentes electrónicos - circuitos integrados', organico: false, cantidad: 1000, unidad: 'UNIDADES', paisOrigen: 'CHINA', valorFob: 5500.00, unitario: 5.50, facturaDva: '4980' }),
       sp({ id: 'p21', codigoPartida: '8534.00.01', descripcion: 'Placas PCB para ensamblaje', organico: false, cantidad: 200, unidad: 'UNIDADES', paisOrigen: 'CHINA', valorFob: 5000.00, unitario: 25.00, facturaDva: '4980' }),
@@ -123,7 +124,7 @@ const SEED_RAW: Expediente[] = [
   {
     id: '4', reference: 'DEC-2026-004', tipoExpediente: 'importacion', status: ExpedienteStatus.PendienteInfo,
     declaracion: {
-      idSecuencia: '4730', eta: '2026-04-08', tipoDespacho: 'NO MANIFIESTO',
+      idSecuencia: '4730', eta: '2026-04-08', etaPendiente: false, tipoDespacho: 'NO MANIFIESTO',
       administracionCodigo: '10030', administracionNombre: 'ADMINISTRACION HAINA ORIENTAL',
       noDeclaracion: 'DEC-2026-004', docEmbarque: 'EVG-2026-33445',
       depositoDestino: '', puertoEntrada: 'Haina',
@@ -136,10 +137,10 @@ const SEED_RAW: Expediente[] = [
     compradorExportacion: { codigo: '0', nombre: '' },
     suplidores: [{ tipoDocumento: 'TID', codigo: 'TH-0105555000031', nombre: 'Bangkok Foods Export', nacionalidad: 'TAILANDIA' }],
     documentos: [{ id: 'd3', numeroFactura: '5010', fechaFactura: '2026-03-28', codigoSuplidor: 'TH-0105555000031', valorFactura: 6000 }],
-    contenedores: [{ id: 'c3', tipo: '40RF', numero: 'EVG-3344556', sello1: 'RS200', sello2: '' }], tipoCarga: 'contenedores',
+    contenedores: [{ id: 'c3', tipo: "FURGON CERRADO DE 40' REFRIGERADO", numero: 'EVG-3344556', sello1: 'RS200', sello2: '' }], tipoCarga: 'contenedores',
     valores: { tasaCambio: 65.00, valorFobTotal: 6000.00, seguro: 80.00, flete: 950.00, otros: 0.00, valorCifTotal: 7030.00 },
     regimenAduanero: { codigo: '1', nombre: 'DESPACHO A CONSUMO', acuerdo: '' },
-    pesoMercancia: { codigoMercancia: '200599', pesoBrutoKg: 5000, pesoNetoKg: 4800 },
+    pesoMercancia: { codigoMercancia: '200599', pesoBrutoKg: 5000, pesoNetoKg: 4800, pesoNetoDigitado: 4800 },
     partidas: [
       sp({ id: 'p30', codigoPartida: '2005.99.01', descripcion: 'Productos alimenticios enlatados — vegetales', organico: false, cantidad: 2000, unidad: 'KILOGRAMOS', paisOrigen: 'TAILANDIA', valorFob: 6000.00, unitario: 3.00, facturaDva: '5010' }),
     ],
@@ -152,7 +153,7 @@ const SEED_RAW: Expediente[] = [
   {
     id: '5', reference: 'DEC-2026-005', tipoExpediente: 'importacion', status: ExpedienteStatus.EnVerificacion,
     declaracion: {
-      idSecuencia: '4740', eta: '2026-04-18', tipoDespacho: 'GENERAL',
+      idSecuencia: '4740', eta: '2026-04-18', etaPendiente: false, tipoDespacho: 'GENERAL',
       administracionCodigo: '10150', administracionNombre: 'ADMINISTRACION PUERTO MULTIMODAL CAUCEDO',
       noDeclaracion: 'DEC-2026-005', docEmbarque: 'MSC-2026-99887',
       depositoDestino: 'Zona Franca', puertoEntrada: 'Caucedo',
@@ -165,10 +166,10 @@ const SEED_RAW: Expediente[] = [
     compradorExportacion: { codigo: '0', nombre: '' },
     suplidores: [{ tipoDocumento: 'TID', codigo: 'DE123456789', nombre: 'Hamburg Auto GmbH', nacionalidad: 'ALEMANIA' }],
     documentos: [{ id: 'd4', numeroFactura: '5015', fechaFactura: '2026-04-02', codigoSuplidor: 'DE123456789', valorFactura: 17500 }],
-    contenedores: [{ id: 'c4', tipo: '40', numero: 'MSC-9988776', sello1: 'DE500', sello2: 'DE501' }], tipoCarga: 'contenedores',
+    contenedores: [{ id: 'c4', tipo: "FURGON CERRADO DE 40'", numero: 'MSC-9988776', sello1: 'DE500', sello2: 'DE501' }], tipoCarga: 'contenedores',
     valores: { tasaCambio: 65.00, valorFobTotal: 17500.00, seguro: 150.00, flete: 1800.00, otros: 0.00, valorCifTotal: 19450.00 },
     regimenAduanero: { codigo: '1', nombre: 'DESPACHO A CONSUMO', acuerdo: '' },
-    pesoMercancia: { codigoMercancia: '870830', pesoBrutoKg: 3200, pesoNetoKg: 3000 },
+    pesoMercancia: { codigoMercancia: '870830', pesoBrutoKg: 3200, pesoNetoKg: 3000, pesoNetoDigitado: 3000 },
     partidas: [
       sp({ id: 'p40', codigoPartida: '8708.30.01', descripcion: 'Autopartes — Sistemas de frenos', organico: false, cantidad: 300, unidad: 'UNIDADES', paisOrigen: 'ALEMANIA', valorFob: 13500.00, unitario: 45.00, facturaDva: '5015' }),
       sp({ id: 'p41', codigoPartida: '8421.23.01', descripcion: 'Autopartes — Filtros de aceite', organico: false, cantidad: 500, unidad: 'UNIDADES', paisOrigen: 'ALEMANIA', valorFob: 4000.00, unitario: 8.00, facturaDva: '5015' }),
@@ -182,7 +183,7 @@ const SEED_RAW: Expediente[] = [
   {
     id: '6', reference: 'DEC-2026-006', tipoExpediente: 'importacion', status: ExpedienteStatus.Manifestado,
     declaracion: {
-      idSecuencia: '4750', eta: '2026-05-01', tipoDespacho: 'GENERAL',
+      idSecuencia: '4750', eta: '2026-05-01', etaPendiente: false, tipoDespacho: 'GENERAL',
       administracionCodigo: '10070', administracionNombre: 'ADMINISTRACION PUERTO PLATA',
       noDeclaracion: 'DEC-2026-006', docEmbarque: 'OOCL-2026-55667',
       depositoDestino: '', puertoEntrada: 'Puerto Plata',
@@ -195,10 +196,10 @@ const SEED_RAW: Expediente[] = [
     compradorExportacion: { codigo: '0', nombre: '' },
     suplidores: [{ tipoDocumento: 'TID', codigo: 'CHE-123.456.789', nombre: 'Basel Pharma AG', nacionalidad: 'SUIZA' }],
     documentos: [{ id: 'd5', numeroFactura: '5020', fechaFactura: '2026-04-08', codigoSuplidor: 'CHE-123.456.789', valorFactura: 40000 }],
-    contenedores: [{ id: 'c5', tipo: '20', numero: 'OOCL-5566778', sello1: 'PH300', sello2: '' }], tipoCarga: 'contenedores',
+    contenedores: [{ id: 'c5', tipo: "FURGON CERRADO DE 20'", numero: 'OOCL-5566778', sello1: 'PH300', sello2: '' }], tipoCarga: 'contenedores',
     valores: { tasaCambio: 65.00, valorFobTotal: 40000.00, seguro: 500.00, flete: 2000.00, otros: 100.00, valorCifTotal: 42600.00 },
     regimenAduanero: { codigo: '1', nombre: 'DESPACHO A CONSUMO', acuerdo: '' },
-    pesoMercancia: { codigoMercancia: '294110', pesoBrutoKg: 500, pesoNetoKg: 450 },
+    pesoMercancia: { codigoMercancia: '294110', pesoBrutoKg: 500, pesoNetoKg: 450, pesoNetoDigitado: 450 },
     partidas: [
       sp({ id: 'p50', codigoPartida: '2941.10.01', descripcion: 'Materia prima farmacéutica — antibióticos', organico: false, cantidad: 50, unidad: 'KILOGRAMOS', paisOrigen: 'SUIZA', valorFob: 40000.00, unitario: 800.00, facturaDva: '5020' }),
     ],
@@ -210,8 +211,8 @@ const SEED_RAW: Expediente[] = [
   },
 ];
 
-/** FOB and CIF of the seeds follow their renglones, like every stored expediente. */
-const SEED_DATA: Expediente[] = SEED_RAW.map(conValoresCalculados);
+/** The seeds go through the same derivations as every stored expediente. */
+const SEED_DATA: Expediente[] = SEED_RAW.map(conDerivados);
 
 export { computeProgress } from '../utils/estados';
 
@@ -255,6 +256,10 @@ const ADMIN_BY_NAME = new Map(ADMINISTRACIONES.map((a) => [normName(a.nombre), a
  *           (proceso_verificacion -> en_verificacion), tipo de despacho became required with
  *           GENERAL as default, vehicle types became IC58 codes (in migratePartida), and
  *           informacionAdicional gained the document-reception and declaration dates.
+ * v12:      statuses gained levels (en_espera_aprobaciones -> pend_aprobaciones), container types
+ *           became the names of `TIPOS_CONTENEDOR`, the net weight became derived with the typed
+ *           one kept apart (`pesoNetoDigitado`), renglones gained `suplidor` and
+ *           `pesoProrrateado`, and the declaration gained `etaPendiente`.
  */
 const IMPORTADOR_CODIGO_LEGACY: Record<string, string> = {
   '8115': '101-00001-1',
@@ -336,7 +341,16 @@ export function migrateExpediente(raw: Record<string, unknown>): Expediente {
   const consignatario = toRnc(upgraded.consignatario);
   if (consignatario) upgraded.consignatario = consignatario;
 
-  return Array.isArray(upgraded.partidas) && upgraded.valores ? conValoresCalculados(upgraded) : upgraded;
+  if (Array.isArray(upgraded.contenedores)) {
+    upgraded.contenedores = upgraded.contenedores.map((c) => ({ ...c, tipo: tipoContenedor(c.tipo) }));
+  }
+  if (upgraded.declaracion) upgraded.declaracion = { ...upgraded.declaracion, etaPendiente: upgraded.declaracion.etaPendiente ?? false };
+  // The net weight stored so far was typed: it becomes the total to prorate.
+  const peso = upgraded.pesoMercancia ?? { codigoMercancia: '', pesoBrutoKg: 0, pesoNetoKg: 0 };
+  upgraded.pesoMercancia = { ...peso, pesoNetoDigitado: peso.pesoNetoDigitado ?? peso.pesoNetoKg ?? 0 };
+
+  const completo = Array.isArray(upgraded.partidas) && upgraded.valores && upgraded.declaracion;
+  return completo ? conDerivados(upgraded) : upgraded;
 }
 
 export const useExpedientesStore = create<ExpedientesState>()(
@@ -350,7 +364,7 @@ export const useExpedientesStore = create<ExpedientesState>()(
 
       create: (data) => {
         const now = new Date().toISOString();
-        const newExp: Expediente = conValoresCalculados({ ...data, id: crypto.randomUUID(), createdAt: now, updatedAt: now });
+        const newExp: Expediente = conDerivados({ ...data, id: crypto.randomUUID(), createdAt: now, updatedAt: now });
         set((s) => ({ expedientes: [...s.expedientes, newExp] }));
         return newExp;
       },
@@ -358,7 +372,7 @@ export const useExpedientesStore = create<ExpedientesState>()(
       update: (id, data) => {
         set((s) => ({
           expedientes: s.expedientes.map((e) =>
-            e.id === id ? conValoresCalculados({ ...e, ...data, updatedAt: new Date().toISOString() }) : e,
+            e.id === id ? conDerivados({ ...e, ...data, updatedAt: new Date().toISOString() }) : e,
           ),
         }));
       },
@@ -369,7 +383,7 @@ export const useExpedientesStore = create<ExpedientesState>()(
 
       bulkAdd: (items) => {
         const now = new Date().toISOString();
-        const newExps = items.map((data) => conValoresCalculados({ ...data, id: crypto.randomUUID(), createdAt: now, updatedAt: now }));
+        const newExps = items.map((data) => conDerivados({ ...data, id: crypto.randomUUID(), createdAt: now, updatedAt: now }));
         set((s) => ({ expedientes: [...s.expedientes, ...newExps] }));
       },
 
@@ -418,7 +432,7 @@ export const useExpedientesStore = create<ExpedientesState>()(
     }),
     {
       name: 'aduana-expedientes',
-      version: 11,
+      version: 12,
       partialize: (s) => ({ expedientes: s.expedientes }),
       migrate: (persisted) => {
         const state = persisted as { expedientes?: Record<string, unknown>[] };

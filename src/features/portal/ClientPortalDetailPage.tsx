@@ -1,25 +1,27 @@
 import { useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Grid,
-  LinearProgress, Step, StepLabel, Stepper, Table, TableBody, TableCell, TableHead, TableRow, Typography,
+  Alert, Box, Button, Grid, Table, TableBody, TableCell, TableHead, TableRow, Typography,
 } from '@mui/material';
-import { ArrowBack } from '@mui/icons-material';
+import { ArrowBack } from '../../components/iconos';
 import { useAuthStore } from '../../store/authStore';
-import { useExpedientesStore, computeProgress } from '../../store/expedientesStore';
-import { ExpedienteStatus } from '../../types';
+import { useExpedientesStore } from '../../store/expedientesStore';
 import { fmtDate } from '../../utils/date';
 import { entidadKey } from '../../utils/documento';
 import { nombreUnidad } from '../../data/catalogos';
+import EstadoChip from '../../components/EstadoChip';
+import Encabezado from '../../components/Encabezado';
+import Volver from '../../components/Volver';
+import { Panel, Seccion } from '../../components/Panel';
+import Ruta from '../../components/Ruta';
 import ObservationsTimeline from '../../components/ObservationsTimeline';
 
-const STATUS_ORDER = Object.values(ExpedienteStatus);
 
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <Box>
-      <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</Typography>
-      <Typography variant="body1" sx={{ fontWeight: 500 }}>{value || '—'}</Typography>
+      <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>{label}</Typography>
+      <Typography variant="body2" sx={{ fontWeight: 600 }}>{value || '—'}</Typography>
     </Box>
   );
 }
@@ -42,39 +44,18 @@ export default function ClientPortalDetailPage() {
   }
 
   const d = expediente.declaracion;
-  const progress = computeProgress(expediente.status);
-  const activeStep = STATUS_ORDER.indexOf(expediente.status);
 
   return (
     <Box>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2, flexWrap: 'wrap' }}>
-        <Button startIcon={<ArrowBack />} onClick={() => navigate('/portal')}>{t('portal.backToList')}</Button>
-        <Typography variant="h5" sx={{ fontWeight: 700, flexGrow: 1 }}>{expediente.reference}</Typography>
-        <Chip label={t(`status.${expediente.status}`)} color={expediente.status === ExpedienteStatus.Completo ? 'success' : 'primary'} />
-      </Box>
+      <Encabezado antes={<Volver a="/portal">{t('portal.backToList')}</Volver>} titulo={expediente.reference} acciones={<EstadoChip status={expediente.status} size="medium" />} />
 
-      <Card sx={{ mb: 3 }}>
-        <CardContent>
-          <Typography variant="h6" gutterBottom>{t('portal.statusTimeline')}</Typography>
-          <Box sx={{ overflowX: 'auto' }}>
-            <Stepper activeStep={activeStep} alternativeLabel sx={{ minWidth: 1100 }}>
-              {STATUS_ORDER.map((s) => (
-                <Step key={s} completed={STATUS_ORDER.indexOf(s) < activeStep || expediente.status === ExpedienteStatus.Completo}>
-                  <StepLabel>{t(`status.${s}`)}</StepLabel>
-                </Step>
-              ))}
-            </Stepper>
-          </Box>
-        </CardContent>
-      </Card>
+      <Panel sx={{ mb: 3 }}><Seccion ancha titulo={t('portal.statusTimeline')}><Ruta status={expediente.status} completa /></Seccion></Panel>
 
       <Grid container spacing={3}>
         <Grid size={{ xs: 12, md: 7 }}>
-          <Card sx={{ mb: 3 }}>
-            <CardContent>
-              <Typography variant="h6" gutterBottom>{t('detail.declaracion')}</Typography>
+          <Panel sx={{ mb: 3 }}><Seccion ancha titulo={<>{t('detail.declaracion')}</>}>
               <Grid container spacing={2}>
-                <Grid size={{ xs: 6, sm: 4 }}><Field label="ETA" value={fmtDate(d.eta)} /></Grid>
+                <Grid size={{ xs: 6, sm: 4 }}><Field label="ETA" value={d.etaPendiente ? t('detail.etaPendiente') : fmtDate(d.eta)} /></Grid>
                 <Grid size={{ xs: 6, sm: 4 }}><Field label={t('detail.noDeclaracion')} value={d.noDeclaracion} /></Grid>
                 <Grid size={{ xs: 6, sm: 4 }}><Field label={t('detail.docEmbarque')} value={d.docEmbarque} /></Grid>
                 <Grid size={{ xs: 6, sm: 4 }}><Field label={t('detail.tipoDespacho')} value={d.tipoDespacho} /></Grid>
@@ -85,13 +66,10 @@ export default function ClientPortalDetailPage() {
                 <Grid size={{ xs: 6, sm: 4 }}><Field label={t('detail.valorCifTotal')} value={`$${expediente.valores.valorCifTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}`} /></Grid>
                 <Grid size={{ xs: 6, sm: 4 }}><Field label={t('expediente.gestor')} value={expediente.gestor} /></Grid>
               </Grid>
-            </CardContent>
-          </Card>
+            </Seccion></Panel>
 
           {expediente.contenedores.length > 0 && (
-            <Card sx={{ mb: 3 }}>
-              <CardContent>
-                <Typography variant="h6" gutterBottom>{t('detail.contenedores')}</Typography>
+            <Panel sx={{ mb: 3 }}><Seccion ancha titulo={<>{t('detail.contenedores')}</>}>
                 <Table size="small">
                   <TableHead>
                     <TableRow>
@@ -109,13 +87,10 @@ export default function ClientPortalDetailPage() {
                     ))}
                   </TableBody>
                 </Table>
-              </CardContent>
-            </Card>
+              </Seccion></Panel>
           )}
 
-          <Card>
-            <CardContent>
-              <Typography variant="h6" gutterBottom>{t('detail.renglones')} ({expediente.partidas.length})</Typography>
+          <Panel sx={{ mb: 3 }}><Seccion ancha titulo={<>{t('detail.renglones')} ({expediente.partidas.length})</>}>
               <Box sx={{ overflowX: 'auto' }}>
                 <Table size="small">
                   <TableHead>
@@ -142,24 +117,13 @@ export default function ClientPortalDetailPage() {
                   </TableBody>
                 </Table>
               </Box>
-            </CardContent>
-          </Card>
+            </Seccion></Panel>
         </Grid>
 
         <Grid size={{ xs: 12, md: 5 }}>
-          <Card sx={{ mb: 3 }}>
-            <CardContent>
-              <Typography variant="h6" gutterBottom>{t('expediente.progress')}</Typography>
-              <Typography variant="body2" color="text.secondary">{t(`status.${expediente.status}`)} — {progress}%</Typography>
-              <LinearProgress variant="determinate" value={progress} sx={{ mt: 1, height: 8, borderRadius: 4 }} />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent>
+          <Panel sx={{ mb: 3 }}><Seccion ancha>
               <ObservationsTimeline items={expediente.observaciones.filter((o) => o.publica)} readOnly />
-            </CardContent>
-          </Card>
+            </Seccion></Panel>
         </Grid>
       </Grid>
     </Box>

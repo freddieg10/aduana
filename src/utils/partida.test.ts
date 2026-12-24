@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calcUnitario, withDerived, emptyPartida, migratePartida, tieneDetalle } from './partida';
+import { calcUnitario, withDerived, emptyPartida, migratePartida, referenciaProducto, tieneDetalle } from './partida';
 
 describe('calcUnitario', () => {
   it('is FOB divided by quantity', () => {
@@ -48,6 +48,22 @@ describe('migratePartida', () => {
     expect(veh('JEEPETA')).toBe('JEEPETA');
     expect(veh('')).toBe('');
   });
+});
+
+describe('referenciaProducto', () => {
+  it.each([
+    ['SERVILLETA SUAO 40X40 BLANCA (SP4020)', 'SP4020'],
+    ['CARCASA (GY2005WF) AZUL (2 ETAPAS)', 'GY2005WF'],
+    ['BOMBA DE AGUA REF. 12-A34 P/TOYOTA', '12-A34'],
+    ['BOMBA REF.AB/9, NUEVA', 'AB/9'],
+    ['bomba ref: x99.', 'x99'],
+    ['BOMBA (P-1) REF. 77', 'P-1'],
+    ['BOMBA () REF. 77', '77'],
+    ['ACERO PREF. 200', ''],
+    ['REFRIGERADOR 12 PIES', ''],
+    ['TELAS DE ALGODON', ''],
+    ['', ''],
+  ])('%s -> "%s"', (descripcion, ref) => expect(referenciaProducto(descripcion)).toBe(ref));
 });
 
 describe('tieneDetalle', () => {

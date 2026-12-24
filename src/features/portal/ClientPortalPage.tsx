@@ -1,14 +1,20 @@
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Alert, Box, Card, CardActionArea, CardContent, Chip, Grid, LinearProgress, Typography } from '@mui/material';
-import { FlightLand, FlightTakeoff } from '@mui/icons-material';
+import { Alert, Box, ButtonBase, Typography } from '@mui/material';
 import { useAuthStore } from '../../store/authStore';
-import { useExpedientesStore, computeProgress } from '../../store/expedientesStore';
+import { useExpedientesStore } from '../../store/expedientesStore';
 import { useRelacionadosStore } from '../../store/relacionadosStore';
 import { ExpedienteStatus } from '../../types';
 import { fmtDate } from '../../utils/date';
 import { clienteKey, entidadKey } from '../../utils/documento';
+import { paraEstadisticas } from '../../utils/reportes';
+import EstadoChip from '../../components/EstadoChip';
+import TipoChip from '../../components/TipoChip';
+import Cifras from '../../components/Cifras';
+import Encabezado from '../../components/Encabezado';
+import { Panel } from '../../components/Panel';
+import Ruta from '../../components/Ruta';
 
 /**
  * Client portal landing: read-only list of the expedientes whose importador matches the
@@ -32,68 +38,47 @@ export default function ClientPortalPage() {
     return <Alert severity="warning">{t('portal.notLinked')}</Alert>;
   }
 
-  const active = mine.filter((e) => e.status !== ExpedienteStatus.Completo);
-  const done = mine.filter((e) => e.status === ExpedienteStatus.Completo);
+  /* Pre-liquidaciones are listed but, as everywhere, they do not count. */
+  const contables = paraEstadisticas(mine);
+  const active = contables.filter((e) => e.status !== ExpedienteStatus.Completo);
+  const done = contables.filter((e) => e.status === ExpedienteStatus.Completo);
 
   return (
     <Box>
-      <Typography variant="h4" sx={{ fontWeight: 800 }} gutterBottom>
-        {t('portal.welcome', { nombre: cliente?.nombre ?? user.name })}
-      </Typography>
-      <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>{t('portal.intro')}</Typography>
+      <Encabezado titulo={t('portal.welcome', { nombre: cliente?.nombre ?? user.name })} detalle={t('portal.intro')} />
 
-      <Grid container spacing={2} sx={{ mb: 4 }}>
-        {[
-          { label: t('portal.active'), value: active.length, color: '#3b82f6' },
-          { label: t('dashboard.completed'), value: done.length, color: '#22c55e' },
-          { label: t('dashboard.totalExpedientes'), value: mine.length, color: '#6366f1' },
-        ].map((c) => (
-          <Grid size={{ xs: 4 }} key={c.label}>
-            <Card sx={{ borderTop: `4px solid ${c.color}` }}>
-              <CardContent>
-                <Typography variant="body2" color="text.secondary" sx={{ textTransform: 'uppercase', fontWeight: 600 }}>{c.label}</Typography>
-                <Typography variant="h3" sx={{ fontWeight: 800 }}>{c.value}</Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-        ))}
-      </Grid>
+      <Cifras
+        cifras={[
+          { etiqueta: t('portal.active'), valor: active.length },
+          { etiqueta: t('dashboard.completed'), valor: done.length },
+          { etiqueta: t('dashboard.totalExpedientes'), valor: contables.length },
+        ]}
+      />
 
-      <Typography variant="h6" gutterBottom>{t('portal.myExpedientes')}</Typography>
-      {mine.length === 0 && <Typography color="text.secondary">{t('portal.noExpedientes')}</Typography>}
-
-      <Grid container spacing={2}>
-        {mine.map((e) => {
-          const pct = computeProgress(e.status);
-          return (
-            <Grid size={{ xs: 12, md: 6 }} key={e.id}>
-              <Card>
-                <CardActionArea onClick={() => navigate(`/portal/${e.id}`)}>
-                  <CardContent>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, flexWrap: 'wrap' }}>
-                      <Typography variant="subtitle1" sx={{ fontWeight: 700, flexGrow: 1 }}>{e.reference}</Typography>
-                      <Chip
-                        size="small" variant="outlined"
-                        icon={e.tipoExpediente === 'importacion' ? <FlightLand fontSize="small" /> : <FlightTakeoff fontSize="small" />}
-                        label={t(`expediente.tipo_${e.tipoExpediente}`)}
-                        color={e.tipoExpediente === 'importacion' ? 'info' : 'secondary'}
-                      />
-                      <Chip size="small" label={t(`status.${e.status}`)} color={e.status === ExpedienteStatus.Completo ? 'success' : 'primary'} />
-                    </Box>
-                    <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                      {t('detail.docEmbarque')}: {e.declaracion.docEmbarque || '—'} · ETA: {fmtDate(e.declaracion.eta)}
-                    </Typography>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <LinearProgress variant="determinate" value={pct} sx={{ flexGrow: 1, height: 8, borderRadius: 4 }} />
-                      <Typography variant="caption" sx={{ fontWeight: 600 }}>{pct}%</Typography>
-                    </Box>
-                  </CardContent>
-                </CardActionArea>
-              </Card>
-            </Grid>
-          );
-        })}
-      </Grid>
+      <Typography variant="h6" component="h2" sx={{ mt: 4, mb: 1.5 }}>{t('portal.myExpedientes')}</Typography>
+      {mine.length === 0 && <Typography color="textSecondary">{t('portal.noExpedientes')}</Typography>}
+      {mine.length > 0 && (
+        <Panel>
+          {mine.map((e, i) => (
+            <ButtonBase
+              key={e.id} onClick={() => navigate(`/portal/${e.id}`)}
+              sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 2.2fr) minmax(0, 1.2fr) 230px' }, gap: { xs: 1.25, md: 3 }, alignItems: 'center', justifyItems: 'start', width: '100%', textAlign: 'left', px: { xs: 2, md: 3 }, py: 2, borderTop: i ? 1 : 0, borderColor: 'divider', '&:hover': { bgcolor: 'action.hover' } }}
+            >
+              <Box>
+                <Typography variant="subtitle1" sx={{ fontWeight: 660 }}>{e.reference}</Typography>
+                <Typography variant="body2" color="textSecondary">
+                  {t('detail.docEmbarque')}: {e.declaracion.docEmbarque || '—'} · ETA: {e.declaracion.etaPendiente ? t('detail.etaPendiente') : fmtDate(e.declaracion.eta)}
+                </Typography>
+              </Box>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', fontSize: '0.875rem' }}>
+                <EstadoChip status={e.status} />
+                <TipoChip tipo={e.tipoExpediente} />
+              </Box>
+              <Box sx={{ width: '100%' }}><Ruta status={e.status} /></Box>
+            </ButtonBase>
+          ))}
+        </Panel>
+      )}
     </Box>
   );
 }

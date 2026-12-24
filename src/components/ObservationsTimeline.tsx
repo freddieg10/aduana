@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Box, Button, Chip, FormControlLabel, IconButton, Switch, TextField, Tooltip, Typography } from '@mui/material';
-import { AddComment, Delete, Edit as EditIcon, SwapVert, Visibility, VisibilityOff } from '@mui/icons-material';
+import { AddComment, Delete, Edit as EditIcon, SwapVert, Visibility, VisibilityOff } from './iconos';
 import type { Observacion } from '../types';
 import { fmtDateTime } from '../utils/date';
 import { sortObservaciones } from '../utils/observaciones';
@@ -19,7 +19,7 @@ interface Props {
 }
 
 /**
- * Twitter-style chronological feed of observations with inline add / edit / delete.
+ * A dated log of observations, ruled like a ledger, with inline add / edit / delete.
  * Stateless with respect to the data: the parent owns `items` and receives callbacks.
  */
 export default function ObservationsTimeline({ items, onAdd, onEdit, onDelete, onTogglePublica, readOnly = false, hideTitle = false }: Props) {
@@ -51,8 +51,8 @@ export default function ObservationsTimeline({ items, onAdd, onEdit, onDelete, o
 
   return (
     <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-        {!hideTitle && <Typography variant="h6">{t('expediente.observations')}</Typography>}
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
+        {!hideTitle && <Typography variant="h6" component="h2">{t('expediente.observations')}</Typography>}
         <Box sx={{ flexGrow: 1 }} />
         <IconButton
           size="small"
@@ -64,21 +64,16 @@ export default function ObservationsTimeline({ items, onAdd, onEdit, onDelete, o
       </Box>
 
       {sorted.length > 0 ? (
-        <Box sx={{ position: 'relative', pl: 4, mb: 3 }}>
-          <Box sx={{ position: 'absolute', left: 11, top: 6, bottom: 6, width: 2, bgcolor: 'divider' }} />
+        <Box sx={{ mb: 3, borderBottom: 1, borderColor: 'divider' }}>
           {sorted.map((o) => (
-            <Box key={o.id} sx={{ position: 'relative', mb: 3 }}>
-              <Box sx={{
-                position: 'absolute', left: -30, top: 4, width: 10, height: 10, borderRadius: '50%',
-                bgcolor: 'primary.main', border: '2px solid', borderColor: 'background.paper',
-              }} />
+            <Box key={o.id} sx={{ py: 1.5, borderTop: 1, borderColor: 'divider' }}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}>
                 <Box sx={{ flex: 1 }}>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.25 }}>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" color="textSecondary">
                       {o.fecha ? fmtDateTime(o.fecha) : ''}{o.usuario ? ` · ${o.usuario}` : ''}
                     </Typography>
-                    {o.publica && <Chip size="small" color="info" variant="outlined" label={t('expediente.observacionPublica')} sx={{ height: 20 }} />}
+                    {o.publica && <Chip size="small" variant="outlined" label={t('expediente.observacionPublica')} sx={{ height: 20 }} />}
                   </Box>
                   {editingId === o.id ? (
                     <Box>
@@ -118,12 +113,12 @@ export default function ObservationsTimeline({ items, onAdd, onEdit, onDelete, o
           ))}
         </Box>
       ) : (
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('expediente.noObservations')}</Typography>
+        <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>{t('expediente.noObservations')}</Typography>
       )}
 
       {canAdd && (
         <Box>
-          <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
+          <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
             <TextField
               fullWidth size="small" multiline rows={2}
               placeholder={t('expediente.newObservation')}
@@ -131,7 +126,7 @@ export default function ObservationsTimeline({ items, onAdd, onEdit, onDelete, o
               onChange={(e) => setNewText(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submitAdd(); }}
             />
-            <Button variant="contained" size="small" startIcon={<AddComment />} disabled={!newText.trim()} onClick={submitAdd} sx={{ mt: 0.5, whiteSpace: 'nowrap' }}>
+            <Button variant="contained" size="small" startIcon={<AddComment />} disabled={!newText.trim()} onClick={submitAdd} sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
               {t('expediente.addObservations')}
             </Button>
           </Box>

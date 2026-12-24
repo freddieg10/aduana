@@ -3,7 +3,7 @@ import { ExpedienteStatus } from '../types';
 import type { Expediente } from '../types';
 import { emptyPartida, withDerived } from './partida';
 import { emptyInformacionAdicional } from '../store/expedientesStore';
-import { reporteClientes, reporteDigitadores, historialProductos, historialToCsv, enRango } from './reportes';
+import { reporteClientes, reporteDigitadores, historialProductos, historialToCsv, enRango, paraEstadisticas } from './reportes';
 import { evaluarArt52, porLlegar, llegadosNoPresentados } from './art52';
 import { validarVuce, validarNoTemporal, capituloDe } from './vuce';
 import { exigeArticuloRegistrado } from '../data/subpartidasNoTemporales';
@@ -15,7 +15,7 @@ const partida = (over: Partial<ReturnType<typeof emptyPartida>> = {}) =>
 const exp = (over: Partial<Expediente> = {}): Expediente => ({
   id: 'e1', reference: 'DEC-1', tipoExpediente: 'importacion', status: ExpedienteStatus.Registrado,
   declaracion: {
-    idSecuencia: '', eta: '2026-01-10', tipoDespacho: 'GENERAL', administracionCodigo: '10030',
+    idSecuencia: '', eta: '2026-01-10', etaPendiente: false, tipoDespacho: 'GENERAL', administracionCodigo: '10030',
     administracionNombre: 'HAINA', noDeclaracion: 'DEC-1', docEmbarque: '', depositoDestino: '',
     puertoEntrada: '', paisProcedenciaCodigo: '724', paisProcedenciaNombre: 'ESPAÑA', facturaComercialNo: '', observacionSiga: '',
   },
@@ -28,7 +28,7 @@ const exp = (over: Partial<Expediente> = {}): Expediente => ({
   tipoCarga: 'contenedores',
   valores: { tasaCambio: 65, valorFobTotal: 100, seguro: 0, flete: 0, otros: 0, valorCifTotal: 100 },
   regimenAduanero: { codigo: '1', nombre: 'DESPACHO A CONSUMO', acuerdo: '' },
-  pesoMercancia: { codigoMercancia: '', pesoBrutoKg: 0, pesoNetoKg: 0 },
+  pesoMercancia: { codigoMercancia: '', pesoBrutoKg: 0, pesoNetoKg: 0, pesoNetoDigitado: 0 },
   partidas: [partida({ id: 'p1', codigoPartida: '4818.30.00', codigoProducto: 'SP4020', descripcion: 'Servilletas', cantidad: 10, valorFob: 100 })],
   informacionAdicional: emptyInformacionAdicional(),
   preliquidacion: null,
@@ -81,6 +81,13 @@ describe('reporteDigitadores', () => {
   });
 });
 
+describe('paraEstadisticas', () => {
+  it('leaves the pre-liquidaciones out', () => {
+    const lista = [exp({ id: 'a' }), exp({ id: 'b', tipoExpediente: 'preliquidacion' }), exp({ id: 'c', tipoExpediente: 'exportacion' })];
+    expect(paraEstadisticas(lista).map((e) => e.id)).toEqual(['a', 'c']);
+  });
+});
+
 describe('historialProductos', () => {
   const base = exp({ id: 'e1', reference: 'DEC-1' });
 
@@ -117,7 +124,24 @@ describe('historialProductos', () => {
   it('exports the agreed column order', () => {
     const csv = historialToCsv(historialProductos([base]));
     expect(csv.split('\n')[0]).toBe('ARC,COD PROD,REF,DESCRIPCION,UNIDAD,PAIS,SUPLIDOR,EXPEDIENTES');
-    expect(csv).toContain('4818.30.00,SP4020,SP4020,Servilletas');
+    // No parenthesis nor "REF." in the description: REF stays empty.
+    expect(csv).toContain('4818.30.00,SP4020,,Servilletas');
+  });
+
+  it('REF comes from the description', () => {
+    const [fila] = historialProductos([exp({ partidas: [partida({ codigoPartida: '4818.30.00', descripcion: 'SERVILLETA BLANCA (SP4020)' })] })]);
+    expect(fila.referencia).toBe('SP4020');
+  });
+
+  it('with several suppliers each product goes to its own; a line without one goes to the first', () => {
+    const e = exp({
+      suplidores: [{ codigo: 'S1', nombre: 'Sup Uno', nacionalidad: '' }, { codigo: 'S2', nombre: 'Sup Dos', nacionalidad: '' }],
+      partidas: [partida({ codigoPartida: '1', codigoProducto: 'A', suplidor: 'Sup Dos' }), partida({ codigoPartida: '1', codigoProducto: 'B' })],
+    });
+    expect(historialProductos([e]).map((f) => f.suplidor)).toEqual(['Sup Dos', 'Sup Uno']);
+    // The same product bought from both stays one row that names both.
+    const otro = exp({ id: 'e2', partidas: [partida({ codigoPartida: '1', codigoProducto: 'A', suplidor: 'Sup Uno' })] });
+    expect(historialProductos([e, otro]).find((f) => f.codigoProducto === 'A')?.suplidor).toBe('Sup Dos / Sup Uno');
   });
 });
 

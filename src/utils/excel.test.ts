@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as XLSX from 'xlsx';
-import type { Cliente } from '../types';
+import type { Cliente, SuplidorMaestro } from '../types';
 import { normalizeHeader, resolveHeader, parseWorkbook, rowsToExpedientes, parsePartidas, findAdministracionByName } from './excel';
 import { COLUMNAS_RENGLONES, CAMPOS_EXPEDIENTE, construirPlanillaBase } from './planilla';
 
@@ -50,7 +50,7 @@ describe('normalizeHeader / resolveHeader', () => {
       PrecioVentaCliente: 'precioVentaMenor', NumeroSerialProducto: 'serial', TipoVehiculo: 'vehiculoTipo', Chasis: 'vehiculoChasis',
       ColorVehiculo: 'vehiculoColor', Motor: 'vehiculoMotor', CC: 'vehiculoCc', DESCRIPCION: 'descripcion', UNITARIO: 'unitario',
       // FACTURA on a renglón is the line's invoice (Factura_DVA), not the declaration's.
-      FACTURA: 'facturaDva',
+      FACTURA: 'facturaDva', SUPLIDOR: 'suplidorNombre',
     };
     expect(Object.fromEntries(COLUMNAS_RENGLONES.map((c) => [c.titulo, resolveHeader(c.titulo)]))).toEqual(esperado);
     expect(CAMPOS_EXPEDIENTE.map(resolveHeader)).toEqual([
@@ -125,7 +125,7 @@ describe('planilla base', () => {
     expect(wb.Sheets.RENGLONES['!cols']?.filter((c) => c.hidden).length).toBe(2);
     XLSX.utils.sheet_add_aoa(wb.Sheets.RENGLONES, [[
       'WH26070084A', '8703.23.91', 'P-1', 'IC04-002', 2024, 28500, 1, 1, 2100, 'SUV 4X4', 'NO', 'SI', 'CO-77', 'ESTADOS UNIDOS', 'NO', 0, 0, 'SN-9',
-      'Jeep', '1C4RJFAG5FC123456', 'NEGRO', 'V6', 3600, 'JEEP GRAND CHEROKEE', 28500, 'F-100',
+      'Jeep', '1C4RJFAG5FC123456', 'NEGRO', 'V6', 3600, 'JEEP GRAND CHEROKEE', 28500, 'F-100', 'WISE GLOBAL',
     ]], { origin: 'A2' });
     XLSX.utils.sheet_add_aoa(wb.Sheets.EXPEDIENTE, [['BRAVO S A'], ['724'], ['10030'], [800], [50], [10], [2500]], { origin: 'B2' });
     const parsed = parseWorkbook(new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer));
@@ -145,7 +145,7 @@ describe('planilla base', () => {
     expect(e.partidas[0]).toMatchObject({
       codigoPartida: '8703.23.91', codigoProducto: 'P-1', estadoProducto: 'IC04-002', anio: '2024', unidad: '1', pesoKg: 2100,
       especificacion: 'SUV 4X4', temporal: false, certificadoOrigen: true, certificadoOrigenNo: 'CO-77', paisOrigen: 'ESTADOS UNIDOS',
-      serial: 'SN-9', facturaDva: 'F-100', descripcion: 'JEEP GRAND CHEROKEE',
+      serial: 'SN-9', facturaDva: 'F-100', suplidor: 'WISE GLOBAL', descripcion: 'JEEP GRAND CHEROKEE',
       vehiculo: { tipo: 'IC58-022', chasis: '1C4RJFAG5FC123456', color: 'NEGRO', motor: 'V6', cc: 3600 },
     });
   });
@@ -221,7 +221,8 @@ describe('rowsToExpedientes', () => {
     expect(importar(hoja('Presentado', '10030-IC01-2612-0001'))[0].status).toBe('presentado');
     expect(importar(hoja('EN VERIFICACION', 'X-1'))[0].status).toBe('en_verificacion');
     expect(importar(hoja('proceso_verificacion', 'X-1'))[0].status).toBe('en_verificacion');
-    expect(importar(hoja('En espera de aprobaciones', ''))[0].status).toBe('en_espera_aprobaciones');
+    expect(importar(hoja('PEND. APROBACIONES VUCE/DGA', ''))[0].status).toBe('pend_aprobaciones');
+    expect(importar(hoja('Pre-liquidado pend. info.', ''))[0].status).toBe('pre_liquidado_pend_info');
   });
 
   it('reads the document-reception and declaration dates when the EXPEDIENTE sheet carries them', () => {
@@ -230,6 +231,31 @@ describe('rowsToExpedientes', () => {
       EXPEDIENTE: [['CAMPO', 'VALOR'], ['FECHA DE DECLARACION', '2026-12-15'], ['FECHA RECEPCION DOCUMENTOS', '2026-12-10']],
     });
     expect(importar(buf)[0].informacionAdicional).toMatchObject({ fechaDeclaracion: '2026-12-15', fechaRecepcionDocumentos: '2026-12-10' });
+  });
+
+  it('each renglón keeps its own suplidor, resolved in Relacionados, and the expediente gets them all', () => {
+    const mumbai = { tipoDocumento: 'TID', documento: 'IN-AAACM1234A', nombre: 'Mumbai Textiles Co.', pais: '356' } as SuplidorMaestro;
+    const buf = workbook({ RENGLONES: [
+      ['DOC. EMBARQUE', 'Partida', 'DESCRIPCION', 'SUPLIDOR'],
+      ['BL', '1', 'A', 'MUMBAI TEXTILES CO'], ['BL', '1', 'B', 'IN-AAACM1234A'], ['BL', '1', 'C', 'Otro Proveedor'], ['BL', '1', 'D', ''],
+    ] });
+    const [e] = importar(buf, { suplidores: [mumbai] });
+    expect(e.partidas.map((p) => p.suplidor)).toEqual(['Mumbai Textiles Co.', 'Mumbai Textiles Co.', 'Otro Proveedor', '']);
+    expect(e.suplidores).toEqual([
+      { codigo: 'IN-AAACM1234A', nombre: 'Mumbai Textiles Co.', nacionalidad: 'INDIA', tipoDocumento: 'TID' },
+      { codigo: '', nombre: 'Otro Proveedor', nacionalidad: '' },
+    ]);
+  });
+
+  it('an ETA may say PENDIENTE, and the tipo may be a pre-liquidación', () => {
+    const buf = workbook({
+      RENGLONES: [['DOC. EMBARQUE', 'Partida'], ['BL', '1']],
+      EXPEDIENTE: [['CAMPO', 'VALOR'], ['ETA', 'Pendiente'], ['TIPO', 'Pre-liquidación'], ['PESO NETO', 80]],
+    });
+    const [e] = importar(buf);
+    expect(e.declaracion).toMatchObject({ eta: '', etaPendiente: true });
+    expect(e.tipoExpediente).toBe('preliquidacion');
+    expect(e.pesoMercancia.pesoNetoDigitado).toBe(80);
   });
 
   it('turns a notes column into observations and recognises tipo', () => {

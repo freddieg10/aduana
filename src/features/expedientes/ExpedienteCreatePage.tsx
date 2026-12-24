@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Alert, Box, Button, Card, CardContent, Chip, Typography } from '@mui/material';
-import { ArrowBack, Save, FlightLand, FlightTakeoff } from '@mui/icons-material';
+import { Alert, Box, Button } from '@mui/material';
+import { Save } from '../../components/iconos';
 import { useExpedientesStore } from '../../store/expedientesStore';
 import { useAuthStore } from '../../store/authStore';
 import type { ExpedienteFormData, Observacion, TipoExpediente } from '../../types';
@@ -12,6 +12,10 @@ import { validarExpediente } from '../../utils/validacionExpediente';
 import { useSettingsStore } from '../../store/settingsStore';
 import ExpedienteForm from '../../components/ExpedienteForm';
 import ObservationsTimeline from '../../components/ObservationsTimeline';
+import TipoChip from '../../components/TipoChip';
+import Encabezado from '../../components/Encabezado';
+import Volver from '../../components/Volver';
+import { Panel, Seccion } from '../../components/Panel';
 
 export default function ExpedienteCreatePage() {
   const { t } = useTranslation();
@@ -44,22 +48,22 @@ export default function ExpedienteCreatePage() {
 
   return (
     <Box>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
-        <Button startIcon={<ArrowBack />} onClick={() => navigate('/expedientes')}>{t('common.cancel')}</Button>
-        <Typography variant="h5" sx={{ fontWeight: 700 }}>{t('expediente.newExpediente')}</Typography>
-        <Chip
-          icon={form.tipoExpediente === 'importacion' ? <FlightLand fontSize="small" /> : <FlightTakeoff fontSize="small" />}
-          label={t(`expediente.tipo_${form.tipoExpediente}`)}
-          color={form.tipoExpediente === 'importacion' ? 'info' : 'secondary'}
-        />
-      </Box>
+      <Encabezado
+        antes={<Volver a="/expedientes">{t('expediente.title')}</Volver>}
+        titulo={t('expediente.newExpediente')}
+        detalle={<TipoChip tipo={form.tipoExpediente} />}
+        acciones={<>
+          <Button variant="outlined" color="inherit" onClick={() => navigate('/expedientes')}>{t('common.cancel')}</Button>
+          <Button variant="contained" startIcon={<Save />} onClick={handleCreate} disabled={errores.length > 0}>{t('expediente.save')}</Button>
+        </>}
+      />
 
       {success && <Alert severity="success" sx={{ mb: 2 }}>{t('expediente.createSuccess')}</Alert>}
 
       <ExpedienteForm value={form} onChange={setForm} />
 
-      <Card sx={{ mt: 3 }}>
-        <CardContent>
+      <Panel sx={{ mt: 3 }}>
+        <Seccion>
           <ObservationsTimeline
             items={observaciones}
             onAdd={(texto, publica) => setObservaciones((prev) => [...prev, makeObservacion(usuario, texto, publica)])}
@@ -67,8 +71,8 @@ export default function ExpedienteCreatePage() {
             onEdit={(id, texto) => setObservaciones((prev) => prev.map((o) => (o.id === id ? { ...o, texto } : o)))}
             onDelete={(id) => setObservaciones((prev) => prev.filter((o) => o.id !== id))}
           />
-        </CardContent>
-      </Card>
+        </Seccion>
+      </Panel>
 
       {errores.length > 0 && (
         <Alert severity="warning" sx={{ mt: 3 }}>

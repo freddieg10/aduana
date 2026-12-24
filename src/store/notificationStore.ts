@@ -5,7 +5,7 @@ import type { Notification } from '../types';
 const SEED_NOTIFICATIONS: Notification[] = [
   { id: '1', type: 'warning', expedienteId: '4', message: 'ALERTA: Falta permiso sanitario', read: false, createdAt: '2026-04-08T08:00:00Z' },
   { id: '2', type: 'info', expedienteId: '1', message: 'Embarque próximo a llegar', read: false, createdAt: '2026-04-09T10:00:00Z' },
-  { id: '3', type: 'info', expedienteId: '5', message: 'Checklist actualizado (75%)', read: true, createdAt: '2026-04-09T12:00:00Z' },
+  { id: '3', type: 'info', expedienteId: '5', message: 'Estado actualizado: En Verificación', read: true, createdAt: '2026-04-09T12:00:00Z' },
 ];
 
 interface NotificationState {

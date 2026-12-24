@@ -38,7 +38,7 @@ export function validarSiga(e: Expediente): ProblemaSiga[] {
     }
   };
 
-  if (e.tipoExpediente === 'importacion') {
+  if (e.tipoExpediente !== 'exportacion') {
     parte('importador', e.importador);
     parte('consignatario', e.consignatario);
     if (e.suplidores.length === 0) out.push({ tipo: 'sinSuplidor' });

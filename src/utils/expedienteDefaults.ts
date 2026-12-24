@@ -16,7 +16,7 @@ export const emptyFormData = (
   tipoExpediente,
   status: ExpedienteStatus.Registrado,
   declaracion: {
-    idSecuencia: '', eta: '', tipoDespacho: TIPO_DESPACHO_DEFAULT, administracionCodigo: '', administracionNombre: '',
+    idSecuencia: '', eta: '', etaPendiente: false, tipoDespacho: TIPO_DESPACHO_DEFAULT, administracionCodigo: '', administracionNombre: '',
     noDeclaracion: '', docEmbarque: '', depositoDestino: '', puertoEntrada: '',
     paisProcedenciaCodigo: '', paisProcedenciaNombre: '', facturaComercialNo: '',
     observacionSiga,
@@ -31,7 +31,7 @@ export const emptyFormData = (
   tipoCarga: 'contenedores',
   valores: { tasaCambio, valorFobTotal: 0, seguro: 0, flete: 0, otros: 0, valorCifTotal: 0 },
   regimenAduanero: { codigo: '1', nombre: 'DESPACHO A CONSUMO', acuerdo: '' },
-  pesoMercancia: { codigoMercancia: '', pesoBrutoKg: 0, pesoNetoKg: 0 },
+  pesoMercancia: { codigoMercancia: '', pesoBrutoKg: 0, pesoNetoKg: 0, pesoNetoDigitado: 0 },
   partidas: [],
   informacionAdicional: emptyInformacionAdicional(),
   preliquidacion: null,

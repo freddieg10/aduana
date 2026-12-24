@@ -14,7 +14,10 @@ export interface Observacion {
 export interface Declaracion {
   /** Obsolete and no longer shown; kept only as the FormNo fallback for files that carried one. */
   idSecuencia: string;
+  /** YYYY-MM-DD. While the actual arrival is recorded (Info. Adicional) it is a copy of it. */
   eta: string;
+  /** The ETA was marked as pending: `eta` is empty on purpose and the file sorts last. */
+  etaPendiente: boolean;
   tipoDespacho: string;
   administracionCodigo: string;
   administracionNombre: string;
@@ -122,7 +125,10 @@ export interface RegimenAduanero {
 export interface PesoMercancia {
   codigoMercancia: string;
   pesoBrutoKg: number;
+  /** Derived whenever there are renglones: the sum of their weights (`src/utils/pesos.ts`). */
   pesoNetoKg: number;
+  /** Net weight typed for the whole shipment, prorated over the lines with no weight; 0 = none. */
+  pesoNetoDigitado: number;
 }
 
 // --- Preliquidación ---
@@ -200,6 +206,8 @@ export interface Partida {
   estadoProducto: string;       // ProductStatusCode (IC04-xxx)
   anio: string;                 // ProductYear
   pesoKg: number;               // Weight
+  /** `pesoKg` is this line's share of the shipment's net weight, not a weight of its own. */
+  pesoProrrateado: boolean;
   especificacion: string;       // ProductSpecification
   temporal: boolean;            // TempProductYN
   certificadoOrigen: boolean;   // CertificateOrignYN
@@ -208,6 +216,8 @@ export interface Partida {
   precioVentaMenor: number;     // CustomerSalesPrice
   serial: string;               // ProductSerialNo
   descripcionAdicional: string; // ProductDescription
+  /** Name of the supplier of this product; matters when the expediente has several. */
+  suplidor: string;
   vehiculo: VehiculoPartida;
 }
 
@@ -234,26 +244,33 @@ export interface InformacionAdicional {
 // --- Main Expediente ---
 
 /**
- * The lifecycle, in order: the order is the progress (Registrado 0% … Completo 100%, see
- * `computeProgress`). From Presentado on, a file needs its No. Declaración.
+ * The lifecycle, in the order the dropdowns show it. Each status has a level (`NIVEL_ESTADO`
+ * in `src/utils/estados.ts`) and the level, not the position, is the progress and the colour:
+ * two statuses may share one. From Presentado on, a file needs its No. Declaración.
  */
 export const ExpedienteStatus = {
-  Registrado:            'registrado',
-  Manifestado:           'manifestado',
-  PendienteInfo:         'pendiente_info',
-  EnEsperaAprobaciones:  'en_espera_aprobaciones',
-  PreLiquidado:          'pre_liquidado',
-  Presentado:            'presentado',
-  EnVerificacion:        'en_verificacion',
-  Verificado:            'verificado',
-  EnEsperaPagoImpuestos: 'en_espera_pago_impuestos',
-  Despacho:              'despacho',
-  Completo:              'completo',
+  Registrado:              'registrado',
+  Manifestado:             'manifestado',
+  PendienteInfo:           'pendiente_info',
+  PreLiquidadoPendInfo:    'pre_liquidado_pend_info',
+  PreLiquidado:            'pre_liquidado',
+  PreLiquidacionAprobada:  'pre_liquidacion_aprobada',
+  PendAprobaciones:        'pend_aprobaciones',
+  Presentado:              'presentado',
+  EnVerificacion:          'en_verificacion',
+  Verificado:              'verificado',
+  EnEsperaPagoImpuestos:   'en_espera_pago_impuestos',
+  Despacho:                'despacho',
+  Completo:                'completo',
 } as const;
 
 export type ExpedienteStatus = typeof ExpedienteStatus[keyof typeof ExpedienteStatus];
 
-export type TipoExpediente = 'importacion' | 'exportacion';
+/**
+ * `preliquidacion` is a quote: it works like an importación (same regímenes and taxes) but it is
+ * left out of every statistic and cannot be exported to SIGA until it is converted.
+ */
+export type TipoExpediente = 'importacion' | 'exportacion' | 'preliquidacion';
 
 export interface Expediente {
   id: string;

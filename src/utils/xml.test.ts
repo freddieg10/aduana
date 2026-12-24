@@ -12,7 +12,7 @@ const NOW = new Date('2026-09-03T12:00:00Z');
 const sample: Expediente = {
   id: 'x1', reference: 'DEC-1 <test> & "q"', tipoExpediente: 'importacion', status: ExpedienteStatus.Presentado,
   declaracion: {
-    idSecuencia: '1', eta: '2026-02-25', tipoDespacho: 'GENERAL', administracionCodigo: '10030', administracionNombre: 'ADMINISTRACION HAINA ORIENTAL',
+    idSecuencia: '1', eta: '2026-02-25', etaPendiente: false, tipoDespacho: 'GENERAL', administracionCodigo: '10030', administracionNombre: 'ADMINISTRACION HAINA ORIENTAL',
     noDeclaracion: 'DEC-1', docEmbarque: 'BL-1', depositoDestino: '', puertoEntrada: 'Rio Haina', paisProcedenciaCodigo: '724', paisProcedenciaNombre: 'ESPAÑA', facturaComercialNo: 'F-1', observacionSiga: 'DECLARAMOS EN BASE A LA INFORMACIÓN PROPORCIONADA POR EL CLIENTE',
   },
   importador: { codigo: '101-00001-1', nombre: 'BRAVO S A', tipoDocumento: 'RNC', paisDocumento: '214' },
@@ -25,7 +25,7 @@ const sample: Expediente = {
   tipoCarga: 'contenedores',
   valores: { tasaCambio: 65, valorFobTotal: 100, seguro: 1, flete: 2, otros: 0, valorCifTotal: 103 },
   regimenAduanero: { codigo: '1', nombre: 'DESPACHO A CONSUMO', acuerdo: '' },
-  pesoMercancia: { codigoMercancia: 'M', pesoBrutoKg: 10, pesoNetoKg: 9 },
+  pesoMercancia: { codigoMercancia: 'M', pesoBrutoKg: 10, pesoNetoKg: 9, pesoNetoDigitado: 0 },
   partidas: [withDerived({
     ...emptyPartida(),
     id: 'p1', codigoPartida: '4818.30.00', codigoProducto: 'SP4020', descripcion: 'Servilletas',
@@ -309,7 +309,7 @@ describe('SIGA accepted DUA (WH26070084A)', () => {
     contenedores: [],
     valores: { tasaCambio: 60.92, valorFobTotal: 38081, seguro: 234.98, flete: 8380, otros: 0, valorCifTotal: 46695.98 },
     regimenAduanero: { codigo: '1', nombre: 'DESPACHO A CONSUMO', acuerdo: '' },
-    pesoMercancia: { codigoMercancia: '', pesoBrutoKg: 13185.6, pesoNetoKg: 0 },
+    pesoMercancia: { codigoMercancia: '', pesoBrutoKg: 13185.6, pesoNetoKg: 0, pesoNetoDigitado: 0 },
     informacionAdicional: { ...emptyInformacionAdicional(), cargoControlNo: '26199501040800966-0257-001' },
     partidas: productosMuestra.map((b, i) => withDerived({
       ...emptyPartida(),

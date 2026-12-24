@@ -1,3 +1,5 @@
+import { piesContenedor } from './contenedores';
+
 /**
  * Tasas por servicio aduanero — Norma General 01-2023 de la DGA.
  *
@@ -23,10 +25,8 @@ export const TASA_CARGA_CONSOLIDADA: TasaServicio = { concepto: 'Despacho carga 
 export const TASA_GRANEL: TasaServicio = { concepto: 'Despacho mercancías sueltas o a granel por TM', monto: 0.74, moneda: 'USD', base: 'tonelada' };
 
 /**
- * Container despacho fee by container type. SIGA stores the type as free text ("20", "40",
- * "40RF"…), so the size is read from the digits.
+ * Container despacho fee by container type; the size is read from the type's name.
  */
 export function tasaPorContenedor(tipo: string): TasaServicio {
-  const pies = Number((tipo ?? '').replace(/\D/g, '')) || 0;
-  return pies >= 40 ? TASA_CONTENEDOR_40 : TASA_CONTENEDOR_20;
+  return piesContenedor(tipo) >= 40 ? TASA_CONTENEDOR_40 : TASA_CONTENEDOR_20;
 }

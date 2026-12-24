@@ -46,27 +46,25 @@ A case-management tool for a Dominican Republic customs brokerage (agente aduana
 
 ## 3. Expediente lifecycle
 
-Statuses in order (`ExpedienteStatus`, list supplied by Freddie on 2026-12-17):
+Statuses with their level (list and levels from Freddie, 2026-12-23). The level is the progress and the colour; statuses that share one are alternatives at the same point.
 
-1. `registrado` — created
-2. `manifestado` — appears on carrier manifest
-3. `pendiente_info` — Pendiente Información: waiting on documents/info
-4. `en_espera_aprobaciones` — waiting on permits/approvals
-5. `pre_liquidado` — duties pre-calculated
-6. `presentado` — declaration filed with DGA
-7. `en_verificacion` — under DGA review (was `proceso_verificacion`; store v11 renames it)
-8. `verificado` — DGA verified
-9. `en_espera_pago_impuestos` — waiting for the taxes to be paid
-10. `despacho` — released / dispatching
-11. `completo` — done
+| Nivel | Estados | % | Color |
+|---|---|---|---|
+| 0 | `registrado`, `manifestado` | 0 | red #FDDBD4 |
+| 1 | `pendiente_info`, `pre_liquidado_pend_info` | 13 | yellow #FFE07A |
+| 2 | `pre_liquidado` | 25 | #bfe1f6 |
+| 3 | `pre_liquidacion_aprobada`, `pend_aprobaciones` (VUCE/DGA) | 38 | #c6dbe1 |
+| 4 | `presentado` — filed with the DGA | 50 | green #E0F4C8 |
+| 5 | `en_verificacion` | 63 | #C4E8A0 |
+| 6 | `verificado`, `en_espera_pago_impuestos` | 75 | #A0D478 |
+| 7 | `despacho` | 88 | #4DB87A |
+| 8 | `completo` | 100 | #1A5C38 |
 
-**Progress follows the status**: its position in the list, Registrado 0% to Completo 100% in 10% steps (`computeProgress` in `src/utils/estados.ts`). The checklist that used to drive it was removed on 2026-12-17.
+**From Presentado on, the file needs its No. Declaración** (Info. Adicional). The form and the list disable those statuses while the number is blank, Guardar is blocked if a presented file loses its number, and the Excel import starts such a file as Registrado. The status is always set by hand: Preliquidar does not move it, and neither does importing a SIGA XML.
 
-**From Presentado on, the file needs its No. Declaración** (Info. Adicional). The form disables those statuses while the number is blank, Guardar is blocked if a presented file loses its number, and the Excel import starts such a file as Registrado. The status is always set by hand: Preliquidar no longer moves it.
+Dashboard: levels 0–3 "Pendientes", 4–7 "En Progreso", 8 "Completados". The client portal's stepper has one step per level.
 
-Dashboard groups 1–5 as "Pendientes", 6–10 as "En Progreso", 11 as "Completados". The client portal shows the same order as a stepper.
-
-**ETA highlighting rule (list view, `etaRowClass`):** if status is *before* `presentado` (1–5), the row turns orange when ETA has passed and yellow when ETA is within 7 days. Statuses 6–11 are never highlighted.
+**ETA highlighting (list view, `etaRowClass`):** below level 4 the row turns orange when the ETA has passed and yellow within 7 days.
 
 ## 4. Roadmap ("Episode 2")
 
@@ -238,6 +236,53 @@ From Freddie's list, with *PLANILLA BASE.xlsx* attached:
 Open: the fecha de declaración is effectively a filing date, which is what Art. 52 lacked to judge
 files already presented (§4b). Not wired in: it needs Freddie to confirm the two dates mean the same.
 
+## 4f. Cambios pedidos el 2026-12-23 — done
+
+- [x] **Guardar PDF donde se elija**: Descargar opens the browser's save dialog (Chrome, Edge). Firefox and
+  Safari have no such dialog and still use their downloads folder. The PDF viewer's own toolbar is hidden
+  because its download button skipped both the folder and the file name.
+- [x] **Importar XML de SIGA** (ImportDUA / ExportDUA) as expedientes, status Registrado. The DUA has no
+  exchange rate (Configuración's is used), no supplier per product, and unit prices with only four
+  decimals, so a line with a fractional quantity can come back cents away; the preview says so.
+- [x] **Tipos de contenedor** as a dropdown, most used worldwide first (order from the world fleet: 40' HC,
+  20' dry, 40' dry, 40' reefer HC…). Rows 14 and 15 of the list are both "FURGON CERRADO DE 53'": listed
+  once. Old values ("20", "40RF") are converted at store v12. The DUA carries the name: SIGA's
+  ContainerType codes are still unknown.
+- [x] **Referencia del producto** (REF of the historial): first parenthesis of the description, else what
+  follows "REF.", else empty.
+- [x] **Llegada real → ETA**, locked while the actual arrival is set. **ETA pendiente** as a checkbox.
+- [x] **Orden del listado**: arrival ascending by default. *Interpretation:* "próximos a llegar arriba"
+  puts upcoming dates first and past ones after them (each ascending); pending always last; same date by
+  least progress.
+- [x] **Renglones**: select all, delete selected, delete all (with confirmation; final on Guardar).
+- [x] **Peso neto** derived or prorated by FOB (`pesos.ts`), with a Peso column in the grid; prorated weights
+  in italics. In the DUA SIGA accepted, the lines add up to the net weight while NetWeight is 0.
+- [x] **PRELIQUIDACION_<BL>.pdf** as the default name.
+- [x] **Estados con niveles** (§3) and **status change from the list**.
+- [x] **Leer PDF** (first version): fills Info. Adicional and Contenedores from a BL, arrival notice or air
+  waybill, for review before applying. Runs in the browser; nothing is uploaded. Text PDFs only. Built
+  on generated samples: needs real ones from the carriers the brokerage uses.
+- [x] **Suplidor por renglón**: planilla column SUPLIDOR (last, not in the original file) and a field in the
+  eye dialog. The historial uses it, falls back to the first supplier, and lists every supplier of a
+  product that came from several.
+- [x] **Tipo Pre-liquidación**: out of the dashboard, reports and portal counters, and out of the SIGA
+  export. Not asked for but added: a button to convert it into an importación.
+
+Open: the missing name of container row 14 or 15; whether a renglón measured in kilograms should take its
+quantity as its weight (today only the Peso field counts); real PDFs to tune the reader.
+
+## 4g. Rediseño de la interfaz (2026-12-23) — done
+
+Freddie asked to redo the whole UI ("its freaking terrible, looks very googleish"). It was Material UI
+with its defaults showing; the declared typefaces were never loaded, so it fell back to Roboto/Arial,
+and grey secondary text rendered black because MUI v9 ignores `color="text.secondary"`.
+
+New direction, from the trade: a port and customs-form look. Container wall on the login, a slim top bar
+instead of the side menu (the tables get the full width), ruled sheets instead of rounded cards, labels
+above square fields, status levels drawn as a "ruta". The dashboard opens with how many files are at
+each level, each tile linking to that list. The status pie (13 slices) became labelled bars. No feature
+was removed; `@mui/icons-material` and `recharts` are gone. Rules for keeping it consistent: CLAUDE.md, *Look*.
+
 ## 5. Known technical debt
 
 - Persistence is `localStorage` only, scoped to the login session: data survives a refresh and is wiped on logout (`clearPersistedData`). Fine for a single-user POC; a backend is required for multi-user use. Every store is `persist`-wrapped, so swapping storage for an API is the main job.
@@ -246,7 +291,6 @@ files already presented (§4b). Not wired in: it needs Freddie to confirm the tw
 - No component tests; only utilities are covered.
 - `main` branch does not exist; everything deploys from `dev`.
 - Bundle is a single ~1.9 MB chunk (MUI + DataGrid + xlsx + recharts). Route-level code splitting would help if load time matters.
-- Dashboard/Reports still use untyped `GridColDef[]`.
 
 ## 6. Reference data
 
@@ -419,7 +463,7 @@ also names "productos del tabaco" for the 20% retail rate — the table is appli
 
 ### SIGA XML
 
-The DGA publishes the XSDs SIGA accepts on upload ("Archivos XSD necesarios para trabajar en SIGA", aduanas.gob.do/de-interes/descargas). Copies are in `docs/siga-xsd/`. `buildSigaImportXml` / `buildSigaExportXml` follow `ImportDUA.xsd` / `ExportDUA.xsd` element by element. Fields the app does not track but the schema requires (`BrandCode`, `ModelCode`, `ContainerPlate`) are emitted empty so SIGA asks for them on upload. The DGA also publishes field specs as spreadsheets (*declaration-information* / *declaration-export-information*, 77 fields each, 39 and 41 required); where they disagree with the XSD the XSD wins, because that is what validates the upload — the spec sheets name the header field `ImDeclarationNo` and spell `CommercialInvoiceno`, while the schema elements are `FormNo` and `CommercialInvoiceNo`. The required-document blocks (`ImpDeclarationDocument` / `ExpDeclarationRequiredDocument`) are `minOccurs="0"` and are omitted entirely: the app tracks invoices, not permits, so there is nothing to put in them. `xml.test.ts` parses the XSDs at test time and asserts that every element the builders emit exists in the schema and follows its `xs:sequence` order. Codes for ContainerType, UnitCode, RequiredDocumentCode and ProductStatusCode are SIGA-internal and unknown; the app passes its own labels. Declaration numbers follow `<AreaCode>-IC01-<YYMM>-<seq>` for imports and liquidations `<AreaCode>-CL11-<YYMM>-<seq>`.
+The DGA publishes the XSDs SIGA accepts on upload ("Archivos XSD necesarios para trabajar en SIGA", aduanas.gob.do/de-interes/descargas). Copies are in `docs/siga-xsd/`. `buildSigaImportXml` / `buildSigaExportXml` follow `ImportDUA.xsd` / `ExportDUA.xsd` element by element. Fields the app does not track but the schema requires (`BrandCode`, `ModelCode`, `ContainerPlate`) are emitted empty so SIGA asks for them on upload. The DGA also publishes field specs as spreadsheets (*declaration-information* / *declaration-export-information*, 77 fields each, 39 and 41 required); where they disagree with the XSD the XSD wins, because that is what validates the upload — the spec sheets name the header field `ImDeclarationNo` and spell `CommercialInvoiceno`, while the schema elements are `FormNo` and `CommercialInvoiceNo`. The required-document blocks (`ImpDeclarationDocument` / `ExpDeclarationRequiredDocument`) are `minOccurs="0"` and are omitted entirely: the app tracks invoices, not permits, so there is nothing to put in them. `xml.test.ts` parses the XSDs at test time and asserts that every element the builders emit exists in the schema and follows its `xs:sequence` order. Codes for ContainerType and RequiredDocumentCode are SIGA-internal and unknown; the app sends the container type's name. Declaration numbers follow `<AreaCode>-IC01-<YYMM>-<seq>` for imports and liquidations `<AreaCode>-CL11-<YYMM>-<seq>`.
 
 **What SIGA really accepts** — from `docs/siga-muestras/ImportDUA-WH26070084A.xml`, a DUA that
 loaded without errors, where it departs from a literal reading of the XSD or the spec sheets:
@@ -554,4 +598,9 @@ Suplidores were left on their own `codigo` + `tid`; only the importer side was s
 | 2026-12-17 | Checklist removed; progress is the status position | Freddie: progress follows the selected status. Eleven statuses give exact 10% steps |
 | 2026-12-17 | Status rules (number from Presentado on, required tipo de despacho) enforced in the form and the import, not in the store | The store silently rewriting a status would surprise the user; the pages show why Guardar is disabled |
 | 2026-12-17 | Rows per page kept per user id in localStorage, outside the session-scoped stores | A display preference must survive logout, and Freddie asked for it per user |
+| 2026-12-23 | Interface redesigned over MUI instead of replacing it | MUI's behaviour (grid, dialogs, accessibility) works; what looked like Google was its default styling. Overriding it in one theme file kept every feature and its tests |
+| 2026-12-23 | Progress and colour hang from a status level instead of its position | Freddie: several statuses can share a level and percentage |
+| 2026-12-23 | The typed net weight is stored apart from the derived one (`pesoNetoDigitado`) | Without it, correcting one line's weight would hand the difference to another line as if it had been prorated |
+| 2026-12-23 | PDF reading in the browser with pdf.js and layout rules, no OCR or external service | Shipping documents are client data; nothing leaves the machine and there is no backend. Everything read is a proposal the user ticks |
+| 2026-12-23 | A container number must pass its ISO 6346 check digit to be read from a PDF | It rejects misread or look-alike numbers outright |
 | 2026-12-17 | One `PdfPreviewDialog` for the preliquidación and the hoja de registro | Same preview/print/download behaviour; the hoja moved from HTML to PDF |

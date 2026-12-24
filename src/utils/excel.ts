@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import { ExpedienteStatus } from '../types';
-import type { Cliente, EntidadAduanal, Partida, TipoDocumento, TipoExpediente } from '../types';
+import type { Cliente, EntidadAduanal, Partida, Suplidor, SuplidorMaestro, TipoDocumento, TipoExpediente } from '../types';
 import { emptyInformacionAdicional, type NewExpediente } from '../store/expedientesStore';
 import {
   ADMINISTRACIONES, AGENTE_ADUANAL_DEFAULT, ESTADOS_PRODUCTO, PAIS_RD, TASA_CAMBIO_DEFAULT, TIPOS_DESPACHO, TIPOS_DOCUMENTO,
@@ -12,6 +12,8 @@ import { findCountryByName } from '../data/countries';
 import { parseLegacyNotes } from './observaciones';
 import { ESTADO_LEGACY, NOMBRES_ESTADO, estadoPermitido } from './estados';
 import { HOJA_EXPEDIENTE, HOJA_RENGLONES } from './planilla';
+import { resolverSuplidor } from './suplidores';
+import { tipoContenedor } from '../data/contenedores';
 
 /* ------------------------------------------------------------------ */
 /* Header normalisation                                                */
@@ -384,6 +386,7 @@ export function rowToPartida(row: ParsedRow): Partida {
     especificacion: str(f.especificacion),
     pesoKg: numero(f.pesoKg),
     descripcionAdicional: str(f.descripcionAdicional),
+    suplidor: str(f.suplidorNombre) || str(f.suplidorCodigo),
     temporal: siNo(f.temporal),
     certificadoOrigen: siNo(cert) || Boolean(certNo),
     certificadoOrigenNo: certNo,
@@ -463,10 +466,14 @@ export interface OpcionesImportacion {
   observacionSiga?: string;
   /** Registered clientes, so an RNC or a name in IMPORTADOR fills the whole party. */
   clientes?: Cliente[];
+  /** Registered suplidores, so a TID or a name in SUPLIDOR fills the whole supplier. */
+  suplidores?: SuplidorMaestro[];
 }
 
 function normalizeTipo(v: unknown): TipoExpediente {
-  return normalizeHeader(v).startsWith('export') ? 'exportacion' : 'importacion';
+  const s = normalizeHeader(v);
+  if (s.startsWith('preliq')) return 'preliquidacion';
+  return s.startsWith('export') ? 'exportacion' : 'importacion';
 }
 
 /**
@@ -477,7 +484,7 @@ function normalizeTipo(v: unknown): TipoExpediente {
  */
 export function rowsToExpedientes(
   rows: ParsedRow[],
-  { cabecera, tasaCambio = TASA_CAMBIO_DEFAULT, observacionSiga = REMARK_ESTANDAR, clientes = [] }: OpcionesImportacion = {},
+  { cabecera, tasaCambio = TASA_CAMBIO_DEFAULT, observacionSiga = REMARK_ESTANDAR, clientes = [], suplidores: maestro = [] }: OpcionesImportacion = {},
 ): NewExpediente[] {
   const grouped = new Map<string, ParsedRow[]>();
   rows.forEach((r) => {
@@ -511,11 +518,12 @@ export function rowsToExpedientes(
       ? { codigo: str(f.consignatarioCodigo), nombre: str(f.consignatarioNombre) }
       : { ...importador };
 
+    const suplidorDe = (campos: ParsedRow['fields']): Suplidor | undefined => (campos.suplidorCodigo || campos.suplidorNombre
+      ? resolverSuplidor({ codigo: str(campos.suplidorCodigo), nombre: str(campos.suplidorNombre), nacionalidad: paisCanonico(str(campos.suplidorNacionalidad)) }, maestro)
+      : undefined);
     const suplidores = dedupe(
-      group
-        .filter((r) => r.fields.suplidorCodigo || r.fields.suplidorNombre)
-        .map((r) => ({ codigo: str(r.fields.suplidorCodigo), nombre: str(r.fields.suplidorNombre), nacionalidad: paisCanonico(str(r.fields.suplidorNacionalidad)) })),
-      (s) => `${s.codigo}|${s.nombre}`,
+      [...(cabecera ? [cabecera.fields] : []), ...group.map((r) => r.fields)].map(suplidorDe).filter((s): s is Suplidor => Boolean(s)),
+      (s) => `${s.codigo}|${normalizeHeader(s.nombre)}`,
     );
 
     const documentos = dedupe(
@@ -528,11 +536,13 @@ export function rowsToExpedientes(
     const contenedores = dedupe(
       group
         .filter((r) => r.fields.contenedorNumero)
-        .map((r) => ({ id: crypto.randomUUID(), tipo: str(r.fields.contenedorTipo), numero: str(r.fields.contenedorNumero), sello1: str(r.fields.sello1), sello2: str(r.fields.sello2) })),
+        .map((r) => ({ id: crypto.randomUUID(), tipo: tipoContenedor(str(r.fields.contenedorTipo)), numero: str(r.fields.contenedorNumero), sello1: str(r.fields.sello1), sello2: str(r.fields.sello2) })),
       (c) => c.numero,
     );
 
-    const partidas = group.filter((r) => r.fields.codigoPartida || r.fields.descripcion).map(rowToPartida);
+    const partidas = group
+      .filter((r) => r.fields.codigoPartida || r.fields.descripcion)
+      .map((r) => ({ ...rowToPartida(r), suplidor: suplidorDe(r.fields)?.nombre || str(r.fields.suplidorCodigo) }));
     const fobFromPartidas = partidas.reduce((s, p) => s + p.valorFob, 0);
     const valorFobTotal = num(f.valorFobTotal) || fobFromPartidas;
     const seguro = numero(f.seguro);
@@ -541,6 +551,8 @@ export function rowsToExpedientes(
     const valorCifTotal = num(f.valorCifTotal) || valorFobTotal + seguro + flete + otros;
 
     const observaciones = group.flatMap((r) => parseLegacyNotes(str(r.fields.notes)));
+
+    const etaPendiente = normalizeHeader(f.eta).startsWith('pend');
 
     const noDeclaracion = str(f.noDeclaracion).trim();
     // From Presentado on a file needs its declaration number; without one it starts over.
@@ -554,7 +566,8 @@ export function rowsToExpedientes(
       declaracion: {
         idSecuencia: '',
         observacionSiga: str(f.observacionSiga) || observacionSiga,
-        eta: str(f.eta),
+        eta: etaPendiente ? '' : str(f.eta),
+        etaPendiente,
         tipoDespacho: normalizeTipoDespacho(f.tipoDespacho),
         administracionCodigo: admin.codigo,
         administracionNombre: admin.nombre,
@@ -581,7 +594,7 @@ export function rowsToExpedientes(
         valorFobTotal, seguro, flete, otros, valorCifTotal,
       },
       regimenAduanero: { codigo: regimenCodigo, nombre: regimenNombre, acuerdo: str(f.acuerdo) },
-      pesoMercancia: { codigoMercancia: str(f.codigoMercancia), pesoBrutoKg: numero(f.pesoBrutoKg), pesoNetoKg: numero(f.pesoNetoKg) },
+      pesoMercancia: { codigoMercancia: str(f.codigoMercancia), pesoBrutoKg: numero(f.pesoBrutoKg), pesoNetoKg: numero(f.pesoNetoKg), pesoNetoDigitado: numero(f.pesoNetoKg) },
       partidas,
       informacionAdicional: {
         ...emptyInformacionAdicional(),

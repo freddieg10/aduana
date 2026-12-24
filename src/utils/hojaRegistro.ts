@@ -1,4 +1,4 @@
-import type { Expediente } from '../types';
+import type { Expediente, TipoExpediente } from '../types';
 import { fmtDate } from './date';
 import { findCountryByCode } from '../data/countries';
 import { AGENTE_ADUANAL_DEFAULT, findAcuerdo } from '../data/catalogos';
@@ -30,6 +30,7 @@ export interface HojaRegistro {
   nombreArchivo: string;
 }
 
+const NOMBRE_TIPO: Record<TipoExpediente, string> = { importacion: 'Importación', exportacion: 'Exportación', preliquidacion: 'Pre-liquidación' };
 const money = (n: number) => n.toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fecha = (v: string) => (v ? fmtDate(v) : '');
 
@@ -58,7 +59,7 @@ export function hojaRegistro(e: Expediente, now = new Date()): HojaRegistro {
           ['Manifiesto', ia.manifiestoNo],
           ['Puerto de entrada', d.puertoEntrada],
           ['País de procedencia', d.paisProcedenciaNombre ? `${d.paisProcedenciaNombre} (${d.paisProcedenciaCodigo})` : d.paisProcedenciaCodigo],
-          ['ETA', fecha(d.eta)],
+          ['ETA', d.etaPendiente ? 'Pendiente' : fecha(d.eta)],
           ['Llegada real', fecha(ia.fechaLlegadaReal)],
           ['Factura comercial', d.facturaComercialNo],
         ],
@@ -103,7 +104,7 @@ export function hojaRegistro(e: Expediente, now = new Date()): HojaRegistro {
 
   return {
     titulo: 'Hoja de Registro',
-    subtitulo: `${e.tipoExpediente === 'importacion' ? 'Importación' : 'Exportación'} · ${e.reference}`,
+    subtitulo: `${NOMBRE_TIPO[e.tipoExpediente]} · ${e.reference}`,
     agente: e.agenteAduanal.nombre || AGENTE_ADUANAL_DEFAULT.nombre,
     agenteDocumento: `Agente aduanal ${e.agenteAduanal.tipoDocumento ?? 'RNC'} ${e.agenteAduanal.codigo}`,
     generada: `Generada ${fmtDate(now)}`,

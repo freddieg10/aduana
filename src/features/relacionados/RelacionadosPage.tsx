@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert, Autocomplete, Box, Button, Card, CardContent, Dialog, DialogActions, DialogContent,
+  Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent,
   DialogTitle, Grid, IconButton, InputAdornment, MenuItem, Tab, Tabs, TextField, Typography,
 } from '@mui/material';
-import { Add, Delete, Edit, Link as LinkIcon, Search } from '@mui/icons-material';
+import { Add, Delete, Edit, Link as LinkIcon, Search } from '../../components/iconos';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
+import Encabezado from '../../components/Encabezado';
+import { Panel } from '../../components/Panel';
 import { useRelacionadosStore } from '../../store/relacionadosStore';
 import { useAuthStore, buildAccessLink } from '../../store/authStore';
 import { can } from '../../utils/permisos';
@@ -160,8 +162,8 @@ export default function RelacionadosPage() {
     field: 'actions', headerName: t('common.actions'), width: 110, sortable: false, filterable: false, align: 'center', headerAlign: 'center',
     renderCell: (p) => (
       <Box>
-        <IconButton size="small" onClick={() => open(p.row)}><Edit fontSize="small" /></IconButton>
-        <IconButton size="small" color="error" onClick={() => setDeleteTarget({ kind, id: p.row.id, nombre: p.row.nombre })}><Delete fontSize="small" /></IconButton>
+        <IconButton size="small" title={t('expediente.edit')} onClick={() => open(p.row)}><Edit fontSize="small" /></IconButton>
+        <IconButton size="small" title={t('expediente.delete')} onClick={() => setDeleteTarget({ kind, id: p.row.id, nombre: p.row.nombre })}><Delete fontSize="small" /></IconButton>
       </Box>
     ),
   });
@@ -223,11 +225,7 @@ export default function RelacionadosPage() {
     acciones<Deposito>('deposito', openDeposito),
   ];
 
-  const gridSx = {
-    border: 'none',
-    '& .MuiDataGrid-columnHeaderTitle': { fontWeight: 700, textTransform: 'uppercase', fontSize: '0.75rem', letterSpacing: '0.05em', color: 'text.secondary' },
-  };
-  const gridProps = { autoHeight: true, disableRowSelectionOnClick: true, pageSizeOptions: [10, 25, 50], initialState: { pagination: { paginationModel: { pageSize: 10 } } }, sx: gridSx };
+  const gridProps = { autoHeight: true, disableRowSelectionOnClick: true, pageSizeOptions: [10, 25, 50], initialState: { pagination: { paginationModel: { pageSize: 10 } } } };
 
   const addButton = {
     clientes: { label: t('relacionados.addCliente'), onClick: () => openCliente() },
@@ -261,28 +259,11 @@ export default function RelacionadosPage() {
 
   return (
     <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-        <Typography variant="h4" sx={{ fontWeight: 800 }}>{t('relacionados.title')}</Typography>
-        <Button variant="contained" startIcon={<Add />} onClick={addButton.onClick}>{addButton.label}</Button>
-      </Box>
+      <Encabezado titulo={t('relacionados.title')} acciones={<Button variant="contained" startIcon={<Add />} onClick={addButton.onClick}>{addButton.label}</Button>} />
 
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3, flexWrap: 'wrap' }}>
-        <Tabs value={tab} onChange={(_, v) => setTab(v)}>
-          {pestanas.map((x) => <Tab key={x.key} label={x.label} />)}
-        </Tabs>
-        <Box sx={{ flexGrow: 1 }} />
-        <TextField
-          size="small"
-          placeholder={t('relacionados.buscar')}
-          value={busqueda}
-          onChange={(e) => setBusqueda(e.target.value)}
-          sx={{ width: 320 }}
-          slotProps={{
-            input: { startAdornment: <InputAdornment position="start"><Search fontSize="small" /></InputAdornment> },
-            htmlInput: { 'data-testid': 'relacionados-buscar' },
-          }}
-        />
-      </Box>
+      <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2.5 }}>
+        {pestanas.map((x) => <Tab key={x.key} label={x.label} />)}
+      </Tabs>
 
       {enlaceCopiado && (
         <Alert severity="success" sx={{ mb: 2 }} onClose={() => setEnlaceCopiado('')}>
@@ -291,11 +272,20 @@ export default function RelacionadosPage() {
         </Alert>
       )}
 
-      <Card><CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
+      <Panel sx={{ overflow: 'hidden' }}>
+        <Box sx={{ p: 1.5, borderBottom: 1, borderColor: 'divider' }}>
+          <TextField
+            size="small" fullWidth placeholder={t('relacionados.buscar')} value={busqueda} onChange={(e) => setBusqueda(e.target.value)} sx={{ maxWidth: 420 }}
+            slotProps={{
+              input: { startAdornment: <InputAdornment position="start"><Search fontSize="small" /></InputAdornment> },
+              htmlInput: { 'data-testid': 'relacionados-buscar', 'aria-label': t('relacionados.buscar') },
+            }}
+          />
+        </Box>
         {activa === 'clientes' && <DataGrid rows={clientesFiltrados} columns={clienteColumns} {...gridProps} />}
         {activa === 'suplidores' && <DataGrid rows={suplidoresFiltrados} columns={suplidorColumns} {...gridProps} />}
         {activa === 'depositos' && <DataGrid rows={depositosFiltrados} columns={depositoColumns} {...gridProps} />}
-      </CardContent></Card>
+      </Panel>
 
       {/* Cliente — SIGA "Buscar Información de Importador" */}
       <Dialog open={clienteOpen} onClose={() => setClienteOpen(false)} maxWidth="md" fullWidth>

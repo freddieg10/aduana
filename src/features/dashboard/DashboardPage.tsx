@@ -1,252 +1,138 @@
-import { useTranslation } from "react-i18next";
-import {
-  Box,
-  Card,
-  CardContent,
-  Grid,
-  LinearProgress,
-  Typography,
-  Chip,
-  List,
-  ListItem,
-  ListItemText,
-} from "@mui/material";
-import {
-  PendingActions,
-  Loop,
-  CheckCircle,
-  Assignment,
-  LocalShipping,
-  HourglassTop,
-  Payments,
-} from "@mui/icons-material";
-import {
-  useExpedientesStore,
-  computeProgress,
-} from "../../store/expedientesStore";
-import { useNotificationStore } from "../../store/notificationStore";
-import { useNavigate } from "react-router";
-import { ExpedienteStatus } from "../../types";
-import { fmtDateTime } from "../../utils/date";
-import { antesDePresentado } from "../../utils/estados";
+import { Box, Button, ButtonBase, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from '@mui/material';
+import { alpha } from '@mui/material/styles';
+import { useNavigate } from 'react-router';
+import { useTranslation } from 'react-i18next';
+import { useExpedientesStore } from '../../store/expedientesStore';
+import { useNotificationStore } from '../../store/notificationStore';
+import { ExpedienteStatus } from '../../types';
+import type { Expediente } from '../../types';
+import { fmtDate, fmtDateTime } from '../../utils/date';
+import { ESTADOS_POR_NIVEL, NIVEL_ESTADO, colorEstado, nivelEstado } from '../../utils/estados';
+import { compararPorEta } from '../../utils/eta';
+import { paraEstadisticas } from '../../utils/reportes';
+import Encabezado from '../../components/Encabezado';
+import EstadoChip from '../../components/EstadoChip';
+import { Panel, Seccion } from '../../components/Panel';
+import Ruta from '../../components/Ruta';
 
-const STATUS_CONFIG: Record<
-  ExpedienteStatus,
-  { color: "default" | "primary" | "info" | "success" | "warning"; icon: React.ReactNode }
-> = {
-  [ExpedienteStatus.Registrado]:            { color: "default",  icon: <Assignment /> },
-  [ExpedienteStatus.Manifestado]:           { color: "default",  icon: <Assignment /> },
-  [ExpedienteStatus.PendienteInfo]:         { color: "warning",  icon: <PendingActions /> },
-  [ExpedienteStatus.EnEsperaAprobaciones]:  { color: "warning",  icon: <HourglassTop /> },
-  [ExpedienteStatus.PreLiquidado]:          { color: "warning",  icon: <PendingActions /> },
-  [ExpedienteStatus.Presentado]:            { color: "primary",  icon: <Loop /> },
-  [ExpedienteStatus.EnVerificacion]:        { color: "primary",  icon: <Loop /> },
-  [ExpedienteStatus.Verificado]:            { color: "info",     icon: <CheckCircle /> },
-  [ExpedienteStatus.EnEsperaPagoImpuestos]: { color: "info",     icon: <Payments /> },
-  [ExpedienteStatus.Despacho]:              { color: "info",     icon: <LocalShipping /> },
-  [ExpedienteStatus.Completo]:              { color: "success",  icon: <CheckCircle /> },
-};
+const PRESENTADO = NIVEL_ESTADO[ExpedienteStatus.Presentado];
+const COMPLETO = NIVEL_ESTADO[ExpedienteStatus.Completo];
+
+/** Pendientes: not filed yet. En progreso: filed and not finished. */
+const TRAMOS = [
+  { clave: 'pending', desde: 0, hasta: PRESENTADO - 1 },
+  { clave: 'inProgress', desde: PRESENTADO, hasta: COMPLETO - 1 },
+  { clave: 'completed', desde: COMPLETO, hasta: COMPLETO },
+] as const;
+
+const FILAS = 12;
+
+/** Where every file stands: how many are at each level, in the order they move through them. */
+function Recorrido({ expedientes }: { expedientes: Expediente[] }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const porNivel = ESTADOS_POR_NIVEL.map((_, n) => expedientes.filter((e) => nivelEstado(e.status) === n).length);
+  return (
+    <Panel sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '4fr 4fr 1.15fr' }, mb: 3 }}>
+      {TRAMOS.map((tramo, i) => {
+        const niveles = porNivel.map((cuantos, nivel) => ({ cuantos, nivel })).slice(tramo.desde, tramo.hasta + 1);
+        return (
+          <Box key={tramo.clave} sx={{ borderLeft: { lg: i ? 1 : 0 }, borderTop: { xs: i ? 1 : 0, lg: 0 }, borderColor: { xs: 'divider', lg: 'lineaFuerte' }, display: 'flex', flexDirection: 'column' }}>
+            <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.25, px: 2, pt: 1.75, pb: 1.25 }}>
+              <Typography sx={{ fontSize: '2.5rem', lineHeight: 1, fontWeight: 690, fontStretch: '84%' }}>{niveles.reduce((s, n) => s + n.cuantos, 0)}</Typography>
+              <Typography variant="subtitle1">{t(`dashboard.${tramo.clave}`)}</Typography>
+            </Box>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: `repeat(${Math.min(2, niveles.length)}, minmax(0, 1fr))`, sm: `repeat(${niveles.length}, minmax(0, 1fr))` }, flexGrow: 1 }}>
+              {niveles.map(({ cuantos, nivel }) => {
+                const { fondo, texto } = colorEstado(ESTADOS_POR_NIVEL[nivel][0]);
+                return (
+                  <ButtonBase
+                    key={nivel} onClick={() => navigate(`/expedientes?nivel=${nivel}`)} title={t('dashboard.verNivel')}
+                    sx={{ flexDirection: 'column', alignItems: 'stretch', justifyContent: 'flex-start', textAlign: 'left', bgcolor: fondo, color: texto, px: 1.5, py: 1.25, minHeight: 104, opacity: cuantos ? 1 : 0.55, '&:hover': { opacity: 1, boxShadow: `inset 0 0 0 2px ${alpha(texto, 0.7)}` } }}
+                  >
+                    <Box component="span" sx={{ fontSize: '1.625rem', fontWeight: 690, fontStretch: '84%', lineHeight: 1.1 }}>{cuantos}</Box>
+                    {ESTADOS_POR_NIVEL[nivel].map((s) => <Box component="span" key={s} sx={{ fontSize: '0.8125rem', lineHeight: 1.3, mt: 0.5, fontWeight: 550, fontStretch: '88%' }}>{t(`status.${s}`)}</Box>)}
+                  </ButtonBase>
+                );
+              })}
+            </Box>
+          </Box>
+        );
+      })}
+    </Panel>
+  );
+}
 
 export default function DashboardPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const expedientes = useExpedientesStore((s) => s.expedientes);
-  const getExpById = useExpedientesStore((s) => s.getById);
+  const todos = useExpedientesStore((s) => s.expedientes);
   const notifications = useNotificationStore((s) => s.notifications);
+  const markRead = useNotificationStore((s) => s.markRead);
 
-  /* Pendientes: not filed yet. En progreso: filed and not finished. */
-  const pendingCount = expedientes.filter((e) => antesDePresentado(e.status)).length;
-  const completedCount = expedientes.filter((e) => e.status === ExpedienteStatus.Completo).length;
-  const inProgressCount = expedientes.length - pendingCount - completedCount;
-
-  const active = expedientes.filter((e) => e.status !== ExpedienteStatus.Completo);
+  const expedientes = paraEstadisticas(todos);
+  const activos = expedientes.filter((e) => e.status !== ExpedienteStatus.Completo).sort((a, b) => compararPorEta(a, b, 'asc'));
 
   return (
     <Box>
-      <Typography variant="h4" gutterBottom sx={{ fontWeight: 700 }}>
-        {t("dashboard.title")}
-      </Typography>
+      <Encabezado titulo={t('dashboard.title')} detalle={t('dashboard.resumen', { count: expedientes.length })} />
+      <Recorrido expedientes={expedientes} />
 
-      {/* Summary cards */}
-      <Grid container spacing={3} sx={{ mb: 4 }}>
-        {[
-          {
-            label: t("dashboard.totalExpedientes"),
-            value: expedientes.length,
-            color: "#6366f1",
-          },
-          {
-            label: t("dashboard.pending"),
-            value: pendingCount,
-            color: "#94a3b8",
-          },
-          {
-            label: t("dashboard.inProgress"),
-            value: inProgressCount,
-            color: "#3b82f6",
-          },
-          {
-            label: t("dashboard.completed"),
-            value: completedCount,
-            color: "#22c55e",
-          },
-        ].map((card) => (
-          <Grid size={{ xs: 6, md: 2.4 }} key={card.label}>
-            <Card
-              sx={{
-                height: "100%",
-                display: "flex",
-                flexDirection: "column",
-                justifyContent: "center",
-                position: "relative",
-                overflow: "hidden",
-                "&::before": {
-                  content: '""',
-                  position: "absolute",
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: 4,
-                  backgroundColor: card.color,
-                  borderTopLeftRadius: 16,
-                  borderTopRightRadius: 16,
-                },
-              }}
-            >
-              <CardContent sx={{ pb: "16px !important" }}>
-                <Typography
-                  variant="body2"
-                  sx={{
-                    color: "text.secondary",
-                    fontWeight: 600,
-                    mb: 1,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.05em",
-                  }}
-                >
-                  {card.label}
-                </Typography>
-                <Typography
-                  variant="h3"
-                  sx={{ fontWeight: 800, color: "text.primary" }}
-                >
-                  {card.value}
-                </Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-        ))}
-      </Grid>
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 2.4fr) minmax(280px, 1fr)' }, gap: 3, alignItems: 'start' }}>
+        <Panel>
+          <Seccion
+            ancha titulo={t('dashboard.progressOverview')}
+            acciones={activos.length > FILAS && <Button size="small" onClick={() => navigate('/expedientes')}>{t('dashboard.verTodos', { count: activos.length })}</Button>}
+          >
+            <TableContainer>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>{t('expediente.fechaLlegada')}</TableCell>
+                    <TableCell>{t('expediente.descripcion')}</TableCell>
+                    <TableCell>{t('expediente.client')}</TableCell>
+                    <TableCell>{t('expediente.status')}</TableCell>
+                    <TableCell sx={{ width: 210 }}>{t('expediente.progress')}</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {activos.slice(0, FILAS).map((e) => (
+                    <TableRow key={e.id} hover onClick={() => navigate(`/expedientes/${e.id}`)} sx={{ cursor: 'pointer', '& td': { py: 1.1 } }}>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{e.declaracion.etaPendiente ? t('detail.etaPendiente') : fmtDate(e.declaracion.eta)}</TableCell>
+                      <TableCell sx={{ fontWeight: 620 }}>{e.reference}</TableCell>
+                      <TableCell>{e.importador.nombre}</TableCell>
+                      <TableCell><EstadoChip status={e.status} /></TableCell>
+                      <TableCell><Ruta status={e.status} /></TableCell>
+                    </TableRow>
+                  ))}
+                  {activos.length === 0 && <TableRow><TableCell colSpan={5} sx={{ color: 'text.secondary' }}>{t('expediente.noResults')}</TableCell></TableRow>}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </Seccion>
+        </Panel>
 
-      <Grid container spacing={3}>
-        {/* Progress overview */}
-        <Grid size={{ xs: 12, md: 7 }}>
-          <Card>
-            <CardContent>
-              <Typography variant="h6" gutterBottom>
-                {t("dashboard.progressOverview")}
-              </Typography>
-              {active.map((exp) => {
-                const pct = computeProgress(exp.status);
-                const cfg = STATUS_CONFIG[exp.status];
-                return (
-                  <Box key={exp.id} sx={{ mb: 2 }}>
-                    <Box
-                      sx={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        mb: 0.5,
-                      }}
-                    >
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        {exp.reference} — {exp.importador.nombre}
-                      </Typography>
-                      <Chip
-                        label={t(`status.${exp.status}`)}
-                        size="small"
-                        color={cfg.color}
-                        icon={<>{cfg.icon}</>}
-                      />
-                    </Box>
-                    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                      <LinearProgress
-                        variant="determinate"
-                        value={pct}
-                        sx={{ flexGrow: 1, height: 8, borderRadius: 4 }}
-                      />
-                      <Typography variant="caption" sx={{ fontWeight: 600 }}>
-                        {pct}%
-                      </Typography>
-                    </Box>
+        <Panel>
+          <Seccion ancha titulo={t('notifications.title')}>
+            {notifications.length === 0 && <Typography variant="body2" color="textSecondary">{t('notifications.noNotifications')}</Typography>}
+            {notifications.map((n, i) => {
+              const exp = todos.find((e) => e.id === n.expedienteId);
+              return (
+                <ButtonBase
+                  key={n.id} disabled={!exp} onClick={() => { markRead(n.id); navigate(`/expedientes/${n.expedienteId}`); }}
+                  sx={{ display: 'grid', gridTemplateColumns: '10px 1fr', alignItems: 'start', gap: 1.25, width: '100%', textAlign: 'left', py: 1.25, borderTop: i ? 1 : 0, borderColor: 'divider', '&:hover .mensaje': { textDecoration: 'underline' } }}
+                >
+                  <Box sx={{ width: 9, height: 9, mt: 0.75, bgcolor: `${n.type}.main`, opacity: n.read ? 0.35 : 1 }} />
+                  <Box>
+                    <Typography className="mensaje" variant="body2" sx={{ fontWeight: n.read ? 400 : 620 }}>{n.message}</Typography>
+                    <Typography variant="caption" color="textSecondary">{exp ? `${exp.reference} · ${exp.importador.nombre} · ` : ''}{fmtDateTime(n.createdAt)}</Typography>
                   </Box>
-                );
-              })}
-              {active.length === 0 && (
-                <Typography color="text.secondary">
-                  {t("expediente.noResults")}
-                </Typography>
-              )}
-            </CardContent>
-          </Card>
-        </Grid>
-
-        {/* Recent notifications */}
-        <Grid size={{ xs: 12, md: 5 }}>
-          <Card>
-            <CardContent>
-              <Typography variant="h6" gutterBottom>
-                {t("notifications.title")}
-              </Typography>
-              <List dense>
-                {notifications.slice(0, 6).map((n) => {
-                  const exp = getExpById(n.expedienteId);
-                  return (
-                    <ListItem
-                      key={n.id}
-                      sx={{
-                        opacity: n.read ? 0.6 : 1,
-                        cursor: exp ? "pointer" : "default",
-                      }}
-                      onClick={() => exp && navigate(`/expedientes/${exp.id}`)}
-                    >
-                      <ListItemText
-                        primary={
-                          exp ? `[${exp.reference}] ${n.message}` : n.message
-                        }
-                        secondary={
-                          <>
-                            {exp && <>{exp.importador.nombre} — </>}
-                            {fmtDateTime(n.createdAt)}
-                          </>
-                        }
-                      />
-                      <Chip
-                        size="small"
-                        label={n.type}
-                        color={
-                          n.type === "warning"
-                            ? "warning"
-                            : n.type === "error"
-                              ? "error"
-                              : "info"
-                        }
-                      />
-                    </ListItem>
-                  );
-                })}
-                {notifications.length === 0 && (
-                  <ListItem>
-                    <ListItemText
-                      primary={t("notifications.noNotifications")}
-                    />
-                  </ListItem>
-                )}
-              </List>
-            </CardContent>
-          </Card>
-        </Grid>
-      </Grid>
+                </ButtonBase>
+              );
+            })}
+          </Seccion>
+        </Panel>
+      </Box>
     </Box>
   );
 }

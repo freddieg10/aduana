@@ -7,7 +7,7 @@
  * declaration number (10030-IC01-2310-0047D5 = area 10030).
  */
 
-import type { TipoDocumento, TipoEntidad, TipoEntidadSuplidor } from '../types';
+import type { TipoDocumento, TipoEntidad, TipoEntidadSuplidor, TipoExpediente } from '../types';
 
 export interface Administracion {
   codigo: string;
@@ -207,7 +207,7 @@ export const REGIMENES_EXPORTACION: Regimen[] = [
 export const REGIMENES: Regimen[] = [...REGIMENES_IMPORTACION, ...REGIMENES_EXPORTACION]
   .filter((r, i, all) => all.findIndex((x) => x.codigo === r.codigo) === i);
 
-export const regimenesFor = (tipo: 'importacion' | 'exportacion') =>
+export const regimenesFor = (tipo: TipoExpediente) =>
   tipo === 'exportacion' ? REGIMENES_EXPORTACION : REGIMENES_IMPORTACION;
 
 export const findRegimen = (codigo: string) => REGIMENES.find((r) => r.codigo === codigo);

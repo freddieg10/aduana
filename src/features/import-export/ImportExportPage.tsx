@@ -1,21 +1,26 @@
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Divider, Table, TableBody, TableCell,
+  Alert, Box, Button, Chip, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, Typography, Paper, Stack,
 } from '@mui/material';
-import { Upload, Download, Description, TableView } from '@mui/icons-material';
+import { Upload, Article, Download, TableView } from '../../components/iconos';
 import { DataGrid, type GridColDef, type GridRowSelectionModel } from '@mui/x-data-grid';
 import { useExpedientesStore } from '../../store/expedientesStore';
 import type { Expediente } from '../../types';
 import { parseWorkbook, rowsToExpedientes, readFileAsArrayBuffer, type ParsedWorkbook } from '../../utils/excel';
 import { buildSigaXmlFiles, downloadTextFile } from '../../utils/xml';
 import { descargarPlanillaBase, HOJA_EXPEDIENTE, HOJA_RENGLONES } from '../../utils/planilla';
+import { XmlNoReconocido, decodificarXml, parseSigaXml, type ResultadoXml } from '../../utils/xmlImport';
+import Encabezado from '../../components/Encabezado';
+import EstadoChip from '../../components/EstadoChip';
+import { Panel, Seccion } from '../../components/Panel';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useRelacionadosStore } from '../../store/relacionadosStore';
 import { validarSiga, type ProblemaSiga } from '../../utils/sigaValidacion';
 
 const PREVIEW_ROWS = 20;
+const dinero = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function ImportExportPage() {
   const { t } = useTranslation();
@@ -24,6 +29,8 @@ export default function ImportExportPage() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [parsed, setParsed] = useState<ParsedWorkbook | null>(null);
+  /** Declarations read from a SIGA XML; a file is either this or a spreadsheet. */
+  const [xmlLeido, setXmlLeido] = useState<ResultadoXml[] | null>(null);
   const [fileName, setFileName] = useState('');
   const [importError, setImportError] = useState('');
   const [importSuccess, setImportSuccess] = useState<number | null>(null);
@@ -37,6 +44,17 @@ export default function ImportExportPage() {
     setImportError('');
     setImportSuccess(null);
     setFileName(file.name);
+    setParsed(null);
+    setXmlLeido(null);
+    if (/\.xml$/i.test(file.name)) {
+      try {
+        const leidas = parseSigaXml(decodificarXml(await readFileAsArrayBuffer(file)), { tasaCambio: tasaUsd, observacionSiga: remarkSiga, clientes });
+        if (leidas.length) setXmlLeido(leidas); else setImportError(t('importExport.xmlSinDeclaraciones'));
+      } catch (err) {
+        setImportError(t(err instanceof XmlNoReconocido ? 'importExport.xmlNoReconocido' : 'importExport.parseError'));
+      }
+      return;
+    }
     try {
       const buf = await readFileAsArrayBuffer(file);
       const result = parseWorkbook(buf);
@@ -61,22 +79,34 @@ export default function ImportExportPage() {
   const tasaUsd = useSettingsStore((s) => s.tasaUsd);
   const remarkSiga = useSettingsStore((s) => s.remarkSiga);
   const clientes = useRelacionadosStore((s) => s.clientes);
+  const suplidores = useRelacionadosStore((s) => s.suplidores);
   /* What the sheet leaves out comes from Configuración (tasa, Observación SIGA) and Relacionados (the importador). */
   const pendingExpedientes = useMemo(
-    () => (parsed ? rowsToExpedientes(parsed.rows, { cabecera: parsed.cabecera, tasaCambio: tasaUsd, observacionSiga: remarkSiga, clientes }) : []),
-    [parsed, tasaUsd, remarkSiga, clientes],
+    () => (parsed ? rowsToExpedientes(parsed.rows, { cabecera: parsed.cabecera, tasaCambio: tasaUsd, observacionSiga: remarkSiga, clientes, suplidores }) : xmlLeido?.map((x) => x.expediente) ?? []),
+    [parsed, xmlLeido, tasaUsd, remarkSiga, clientes, suplidores],
   );
   const sinDocEmbarque = pendingExpedientes.filter((e) => !e.declaracion.docEmbarque.trim()).length;
 
   const confirmImport = () => {
-    if (!parsed) return;
+    if (pendingExpedientes.length === 0) return;
     bulkAdd(pendingExpedientes);
     setImportSuccess(pendingExpedientes.length);
-    setParsed(null);
-    setFileName('');
+    descartar();
   };
+  const descartar = () => { setParsed(null); setXmlLeido(null); setFileName(''); };
+  const botonesImportar = (
+    <Box sx={{ display: 'flex', gap: 2 }}>
+      <Button variant="contained" onClick={confirmImport} disabled={pendingExpedientes.length === 0}>
+        {t('importExport.confirmImport')} ({pendingExpedientes.length})
+      </Button>
+      <Button variant="text" onClick={descartar}>{t('common.cancel')}</Button>
+    </Box>
+  );
 
-  const selectedExpedientes = () => expedientes.filter((e) => selectedIds.ids.has(e.id));
+  /* A pre-liquidación is a quote: it is not declared to SIGA until it is converted. */
+  const exportables = expedientes.filter((e) => e.tipoExpediente !== 'preliquidacion');
+
+  const selectedExpedientes = () => exportables.filter((e) => selectedIds.ids.has(e.id));
   const stamp = () => new Date().toISOString().slice(0, 10);
 
   const handleExportSiga = () => {
@@ -118,24 +148,22 @@ export default function ImportExportPage() {
     { field: 'reference', headerName: t('expediente.reference'), flex: 1 },
     { field: 'importadorNombre', headerName: t('expediente.client'), flex: 1.5, valueGetter: (_v, row) => row.importador.nombre },
     { field: 'noDeclaracion', headerName: t('detail.noDeclaracion'), width: 170, valueGetter: (_v, row) => row.declaracion.noDeclaracion },
-    { field: 'status', headerName: t('expediente.status'), width: 150, valueFormatter: (v: string) => t(`status.${v}`) },
+    { field: 'status', headerName: t('expediente.status'), width: 240, valueFormatter: (v: string) => t(`status.${v}`), renderCell: (p) => <EstadoChip status={p.row.status} /> },
     { field: 'partidas', headerName: t('detail.renglones'), width: 110, valueGetter: (_v, row) => row.partidas.length },
   ];
 
   return (
     <Box>
-      <Typography variant="h4" sx={{ fontWeight: 700 }} gutterBottom>{t('importExport.title')}</Typography>
+      <Encabezado titulo={t('importExport.title')} />
 
+      <Panel>
       {/* IMPORT SECTION */}
-      <Card sx={{ mb: 4 }}>
-        <CardContent>
-          <Typography variant="h6" gutterBottom>{t('importExport.importXlsx')}</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('importExport.importHint')}</Typography>
+        <Seccion ancha titulo={t('importExport.importXlsx')} ayuda={t('importExport.importHint')}>
 
           {importError && <Alert severity="error" sx={{ mb: 2 }}>{importError}</Alert>}
           {importSuccess !== null && <Alert severity="success" sx={{ mb: 2 }}>{t('importExport.importSuccessCount', { count: importSuccess })}</Alert>}
 
-          <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" hidden onChange={handleFileUpload} />
+          <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv,.xml" hidden onChange={handleFileUpload} />
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
             <Button variant="outlined" startIcon={<Upload />} onClick={() => fileRef.current?.click()}>
               {t('importExport.uploadFile')}
@@ -144,7 +172,7 @@ export default function ImportExportPage() {
               {t('importExport.descargarPlanilla')}
             </Button>
           </Box>
-          {fileName && <Chip icon={<Description />} label={fileName} sx={{ ml: 2 }} />}
+          {fileName && <Chip icon={<Article />} label={fileName} sx={{ ml: 2 }} />}
 
           {parsed && (
             <Box sx={{ mt: 3 }}>
@@ -162,8 +190,8 @@ export default function ImportExportPage() {
                     <Chip
                       key={h}
                       size="small"
-                      color={key ? 'success' : 'default'}
-                      variant={key ? 'filled' : 'outlined'}
+                      variant="outlined"
+                      color={key ? 'default' : 'warning'}
                       label={key ? `${h} → ${key}` : `${h} → ?`}
                     />
                   );
@@ -176,7 +204,7 @@ export default function ImportExportPage() {
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 2 }}>
                   {Object.entries(parsed.cabecera.mapping).map(([campo, key]) => {
                     const v = parsed.cabecera.fields[key];
-                    return <Chip key={campo} size="small" color="success" variant={v === undefined ? 'outlined' : 'filled'} label={`${campo}: ${v === undefined ? '—' : String(v)}`} />;
+                    return <Chip key={campo} size="small" variant="outlined" label={`${campo}: ${v === undefined ? '—' : String(v)}`} />;
                   })}
                 </Box>
               )}
@@ -219,29 +247,63 @@ export default function ImportExportPage() {
                   </TableBody>
                 </Table>
               </TableContainer>
-              <Box sx={{ display: 'flex', gap: 2 }}>
-                <Button variant="contained" onClick={confirmImport} disabled={pendingExpedientes.length === 0}>
-                  {t('importExport.confirmImport')} ({pendingExpedientes.length})
-                </Button>
-                <Button variant="text" onClick={() => { setParsed(null); setFileName(''); }}>{t('common.cancel')}</Button>
-              </Box>
+              {botonesImportar}
             </Box>
           )}
-        </CardContent>
-      </Card>
 
-      <Divider sx={{ mb: 4 }} />
+          {xmlLeido && (
+            <Box sx={{ mt: 3 }}>
+              <Typography variant="subtitle1" gutterBottom>{t('importExport.preview')} ({xmlLeido.length})</Typography>
+              <TableContainer component={Paper} variant="outlined" sx={{ mb: 2, maxHeight: 420 }}>
+                <Table size="small" stickyHeader>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>{t('detail.docEmbarque')}</TableCell>
+                      <TableCell>{t('expediente.tipo')}</TableCell>
+                      <TableCell>{t('expediente.client')}</TableCell>
+                      <TableCell>{t('detail.noDeclaracion')}</TableCell>
+                      <TableCell>{t('detail.suplidores')}</TableCell>
+                      <TableCell align="right">{t('detail.renglones')}</TableCell>
+                      <TableCell align="right">{t('detail.contenedores')}</TableCell>
+                      <TableCell align="right">FOB US$</TableCell>
+                      <TableCell align="right">CIF US$</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {xmlLeido.map(({ expediente: e }, i) => (
+                      <TableRow key={i}>
+                        <TableCell sx={{ fontWeight: 600 }}>{e.declaracion.docEmbarque || '—'}</TableCell>
+                        <TableCell>{t(`expediente.tipo_${e.tipoExpediente}`)}</TableCell>
+                        <TableCell>{e.importador.nombre || e.importador.codigo || '—'}</TableCell>
+                        <TableCell>{e.declaracion.noDeclaracion || '—'}</TableCell>
+                        <TableCell>{e.suplidores.map((s) => s.nombre).join(', ') || '—'}</TableCell>
+                        <TableCell align="right">{e.partidas.length}</TableCell>
+                        <TableCell align="right">{e.contenedores.length}</TableCell>
+                        <TableCell align="right">{dinero(e.valores.valorFobTotal)}</TableCell>
+                        <TableCell align="right">{dinero(e.valores.valorCifTotal)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+              {/* A DUA carries unit prices with four decimals, so a line can come back cents away from its total. */}
+              {xmlLeido.filter((x) => Math.abs(x.expediente.valores.valorFobTotal - x.fobDeclarado) >= 0.01).map((x, i) => (
+                <Alert key={i} severity="info" sx={{ mb: 2 }}>
+                  {t('importExport.xmlFobDistinto', { doc: x.expediente.declaracion.docEmbarque, declarado: dinero(x.fobDeclarado), calculado: dinero(x.expediente.valores.valorFobTotal) })}
+                </Alert>
+              ))}
+              {botonesImportar}
+            </Box>
+          )}
+        </Seccion>
 
       {/* EXPORT SECTION */}
-      <Card>
-        <CardContent>
-          <Typography variant="h6" gutterBottom>{t('importExport.exportXml')}</Typography>
-          <Typography variant="body2" color="text.secondary" gutterBottom>{t('importExport.selectExpedientes')}</Typography>
+        <Seccion ancha titulo={t('importExport.exportXml')} ayuda={t('importExport.selectExpedientes')}>
 
           {exportSuccess && <Alert severity="success" sx={{ mb: 2 }}>{exportSuccess}</Alert>}
 
           <DataGrid
-            rows={expedientes}
+            rows={exportables}
             columns={exportColumns}
             autoHeight
             checkboxSelection
@@ -249,7 +311,7 @@ export default function ImportExportPage() {
             rowSelectionModel={selectedIds}
             pageSizeOptions={[10, 25]}
             initialState={{ pagination: { paginationModel: { pageSize: 10 } } }}
-            sx={{ mb: 2 }}
+            sx={{ mb: 2, border: 1, borderColor: 'divider' }}
           />
 
           {problemasSiga.length > 0 && (
@@ -270,9 +332,9 @@ export default function ImportExportPage() {
               {t('importExport.exportSigaXml')} ({selectedIds.ids.size})
             </Button>
           </Box>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2 }}>{t('importExport.sigaNote')}</Typography>
-        </CardContent>
-      </Card>
+          <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 2 }}>{t('importExport.sigaNote')}</Typography>
+        </Seccion>
+      </Panel>
     </Box>
   );
 }

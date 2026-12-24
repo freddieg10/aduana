@@ -2,6 +2,8 @@ import type { Expediente } from '../types';
 import { entidadKey } from './documento';
 import { evaluarArt52 } from './art52';
 import { nombreUnidad } from '../data/catalogos';
+import { referenciaProducto } from './partida';
+import { suplidorDePartida } from './suplidores';
 
 /* ------------------------------------------------------------------ */
 /* Shared filtering                                                     */
@@ -11,6 +13,13 @@ export interface RangoFechas {
   desde?: string;   // YYYY-MM-DD
   hasta?: string;   // YYYY-MM-DD
 }
+
+/**
+ * The expedientes that count: every dashboard figure and report leaves out the pre-liquidaciones,
+ * which are quotes and not work done.
+ */
+export const paraEstadisticas = <T extends Pick<Expediente, 'tipoExpediente'>>(expedientes: T[]): T[] =>
+  expedientes.filter((e) => e.tipoExpediente !== 'preliquidacion');
 
 /** Filters on createdAt, which is when the brokerage took the file on. */
 export function enRango(expedientes: Expediente[], { desde, hasta }: RangoFechas): Expediente[] {
@@ -126,10 +135,11 @@ export interface FilaHistorial {
   id: string;
   arancel: string;        // ARC
   codigoProducto: string; // COD PROD
-  referencia: string;     // REF
+  referencia: string;     // REF (`referenciaProducto`); empty when the description has none
   descripcion: string;
   unidad: string;
   pais: string;
+  /** Every supplier the product came from, " / " apart. */
   suplidor: string;
   expedientes: { id: string; reference: string; status: string }[];
   veces: number;
@@ -154,10 +164,9 @@ export function historialProductos(expedientes: Expediente[], clienteKey?: strin
 
   for (const e of expedientes) {
     if (clienteKey && entidadKey(e.importador) !== clienteKey) continue;
-    const suplidor = e.suplidores[0]?.nombre ?? '';
 
     for (const p of e.partidas) {
-      const referencia = p.codigoProducto || p.descripcion;
+      const suplidor = suplidorDePartida(p, e.suplidores);
       const key = [
         normalizar(p.codigoPartida),
         p.codigoProducto ? normalizar(p.codigoProducto) : normalizar(p.descripcion),
@@ -167,16 +176,17 @@ export function historialProductos(expedientes: Expediente[], clienteKey?: strin
         id: key,
         arancel: p.codigoPartida,
         codigoProducto: p.codigoProducto,
-        referencia,
+        referencia: referenciaProducto(p.descripcion),
         descripcion: p.descripcion,
         unidad: nombreUnidad(p.unidad),
         pais: p.paisOrigen,
-        suplidor,
+        suplidor: '',
         expedientes: [],
         veces: 0,
       };
 
       fila.veces += 1;
+      if (suplidor && !fila.suplidor.split(' / ').includes(suplidor)) fila.suplidor = [fila.suplidor, suplidor].filter(Boolean).join(' / ');
       if (!fila.expedientes.some((x) => x.id === e.id)) {
         fila.expedientes.push({ id: e.id, reference: e.reference, status: e.status });
       }

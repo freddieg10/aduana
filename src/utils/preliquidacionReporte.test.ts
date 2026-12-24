@@ -6,7 +6,7 @@ import { emptyFormData } from './expedienteDefaults';
 import { emptyPartida, withDerived } from './partida';
 import { preliquidar } from './preliquidacion';
 import { sugerirTasas } from './tasas';
-import { reportePreliquidacion } from './preliquidacionReporte';
+import { nombrePdfPreliquidacion, reportePreliquidacion } from './preliquidacionReporte';
 import { construirPdfPreliquidacion } from './preliquidacionPdf';
 
 /*
@@ -95,6 +95,16 @@ describe('reportePreliquidacion', () => {
     const suelta = reportePreliquidacion({ ...form, tipoCarga: 'carga_suelta' }, calculo, new Date());
     expect(suelta.furgones).toEqual([]);
     expect(suelta.cantidadPorTamano).toEqual({ pies20: 0, pies40: 0, pies45: 0 });
+  });
+});
+
+describe('nombrePdfPreliquidacion', () => {
+  const con = (docEmbarque: string, reference = '') => nombrePdfPreliquidacion({ reference, declaracion: { ...form.declaracion, docEmbarque } });
+  it('es PRELIQUIDACION_ y el número de BL', () => {
+    expect(con('WH26070084A')).toBe('PRELIQUIDACION_WH26070084A.pdf');
+    expect(con('HLCU-2026/45 678')).toBe('PRELIQUIDACION_HLCU-2026_45_678.pdf');
+    expect(con('', 'COTIZACION 5')).toBe('PRELIQUIDACION_COTIZACION_5.pdf');
+    expect(con('')).toBe('PRELIQUIDACION.pdf');
   });
 });
 

@@ -27,6 +27,7 @@ export const emptyPartida = (): Partida => ({
   estadoProducto: ESTADO_PRODUCTO_DEFAULT,
   anio: '',
   pesoKg: 0,
+  pesoProrrateado: false,
   especificacion: '',
   temporal: false,
   certificadoOrigen: false,
@@ -35,8 +36,21 @@ export const emptyPartida = (): Partida => ({
   precioVentaMenor: 0,
   serial: '',
   descripcionAdicional: '',
+  suplidor: '',
   vehiculo: emptyVehiculo(),
 });
+
+/**
+ * The product's reference: what is inside the first parenthesis of its description, or what
+ * follows "REF." when there is none ("BOMBA REF. 12-A34 P/TOYOTA" -> "12-A34"). Empty when the
+ * description has neither.
+ */
+export function referenciaProducto(descripcion: string): string {
+  const parentesis = /\(([^()]*)\)/.exec(descripcion)?.[1].trim();
+  if (parentesis) return parentesis;
+  const ref = /(?:^|[^A-Z0-9])REF(?:\.\s*:?|\s*:)\s*([^\s,;()]+)/i.exec(descripcion)?.[1] ?? '';
+  return ref.replace(/[.:]+$/, '');
+}
 
 /** Fills the SIGA detail fields on a tariff line stored before they existed. */
 export function migratePartida(raw: Record<string, unknown>): Partida {
@@ -58,8 +72,8 @@ export function migratePartida(raw: Record<string, unknown>): Partida {
 /** True when the line carries anything worth opening the detail dialog for. */
 export function tieneDetalle(p: Partida): boolean {
   return Boolean(
-    p.marca || p.modelo || p.anio || p.especificacion || p.serial || p.descripcionAdicional ||
-    p.temporal || p.certificadoOrigen || p.gradoAlcohol || p.precioVentaMenor || p.pesoKg ||
+    p.marca || p.modelo || p.anio || p.especificacion || p.serial || p.descripcionAdicional || p.suplidor ||
+    p.temporal || p.certificadoOrigen || p.gradoAlcohol || p.precioVentaMenor || (p.pesoKg && !p.pesoProrrateado) ||
     p.vehiculo.chasis || p.vehiculo.tipo || p.vehiculo.motor || p.vehiculo.color || p.vehiculo.cc,
   );
 }

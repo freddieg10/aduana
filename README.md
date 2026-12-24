@@ -1,8 +1,8 @@
 # Aduana
 
 Case-management app for a Dominican Republic customs brokerage. Tracks **expedientes** (customs
-files) through the DGA clearance lifecycle, with a checklist per file, an observation timeline,
-Excel import, XML export (including a DGA SIGA layout), master data for clients and suppliers,
+files) through the DGA clearance lifecycle, with an observation timeline, Excel and SIGA XML
+import, SIGA XML export, reading of shipping PDFs, master data for clients and suppliers,
 and a read-only client portal.
 
 Proof of concept: everything runs in the browser. There is no backend; data persists in
