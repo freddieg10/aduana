@@ -93,7 +93,8 @@
     "hacerPrivada": "Ocultar al cliente",
     "visibleParaCliente": "Visible para el cliente en el portal",
     "quitarFiltro": "Quitar filtro",
-    "volver": "Volver a expedientes"
+    "volver": "Volver a expedientes",
+    "nuevoDesdeBl": "Nuevo Expediente desde BL"
   },
   "invoice": {
     "number": "Número de Factura",
@@ -295,7 +296,9 @@
     "titulo": "No se puede guardar:",
     "docEmbarque": "Falta el Doc. Embarque",
     "tipoDespacho": "Seleccione el tipo de despacho",
-    "noDeclaracion": "De Presentado en adelante hace falta el No. de declaración (Info. Adicional)"
+    "noDeclaracion": "De Presentado en adelante hace falta el No. de declaración (Info. Adicional)",
+    "blEnUso": "Ese número de BL ya está en uso en otro expediente",
+    "blEnUsoEn": "El BL {{bl}} ya está en uso en el expediente <enlace>{{expediente}}</enlace>."
   },
   "lectorPdf": {
     "boton": "Leer PDF",
@@ -315,7 +318,42 @@
     "duda_peso": "La cifra del PDF se puede leer de dos formas o no cuadra con el total. Confírmela.",
     "duda_noRegistrado": "No está en Relacionados: se usa lo que dice el PDF.",
     "duda_otroDocumento": "En Relacionados figura con el documento {{documento}}. Confirme cuál es el correcto.",
-    "duda_notificado": "Tomado de la parte a notificar, no del consignatario. Confirme que es su cliente."
+    "duda_notificado": "Tomado de la parte a notificar, no del consignatario. Confirme que es su cliente.",
+    "ayudaNuevo": "Elija el PDF del BL: se leen el número, el cliente, el suplidor, el puerto de entrada, el país de procedencia, el peso bruto y los contenedores. El archivo se lee en este navegador; no se envía a ningún sitio.",
+    "blRequerido": "Sin el número de BL no se puede crear el expediente.",
+    "blNoEncontrado": "No se encontró el número de BL en el PDF. Escríbalo para continuar.",
+    "blVerifique": "Verifique que sea el número correcto.",
+    "soloNumero": "No se encontraron más datos en este PDF; puede llenarlos a mano.",
+    "crear": "Continuar",
+    "revisar": "Datos tomados del BL. Revíselos, complete lo que falte y guarde: el expediente se crea al guardar."
+  },
+  "vucePlanilla": {
+    "titulo": "Planilla para VUCE",
+    "ayuda": "Marque los renglones que van en la planilla y genere el Excel listo para subir a la página de VUCE. Cada columna tiene su búsqueda; lo marcado se conserva al filtrar.",
+    "generar": "Generar planilla VUCE",
+    "elegidos": "{{n}} de {{total}} elegidos",
+    "marcarVisibles_one": "Marcar el que se ve",
+    "marcarVisibles_other": "Marcar los {{count}} que se ven",
+    "marcarConPermiso_one": "Marcar solo el que suele requerir permiso",
+    "marcarConPermiso_other": "Marcar solo los {{count}} que suelen requerir permiso",
+    "quitarFiltros": "Quitar filtros",
+    "filtrar": "Buscar en {{columna}}",
+    "sinRenglones": "Este expediente no tiene renglones.",
+    "guardada_one": "Planilla guardada con {{count}} producto.",
+    "guardada_other": "Planilla guardada con {{count}} productos.",
+    "incompletos_one": "A {{count}} renglón elegido le faltan datos que VUCE usa; en la planilla irán en blanco:",
+    "incompletos_other": "A {{count}} renglones elegidos les faltan datos que VUCE usa; en la planilla irán en blanco:",
+    "renglon": "Renglón {{n}}",
+    "yMas_one": "y {{count}} más",
+    "yMas_other": "y {{count}} más",
+    "falta_partida": "partida de 8 dígitos",
+    "falta_codigoProducto": "código de producto",
+    "falta_pais": "país de origen",
+    "falta_unidad": "unidad",
+    "falta_cantidad": "cantidad",
+    "falta_fob": "valor FOB",
+    "falta_peso": "peso",
+    "falta_descripcion": "descripción"
   },
   "status": {
     "registrado": "Registrado",
@@ -335,7 +373,7 @@
   "importExport": {
     "title": "Importar / Exportar",
     "importXlsx": "Importar desde Excel o XML",
-    "importHint": "Suba la planilla base o un XML de SIGA (ImportDUA / ExportDUA). De la planilla solo se leen dos hojas: RENGLONES (una fila por renglón; las filas con el mismo DOC. EMBARQUE forman un expediente) y EXPEDIENTE (CAMPO / VALOR, se aplica a todo el archivo).",
+    "importHint": "Suba la planilla base o un XML de SIGA (ImportDUA / ExportDUA). De la planilla se leen dos hojas: RENGLONES (una fila por renglón; las filas con el mismo DOC. EMBARQUE forman un expediente) y EXPEDIENTE (CAMPO / VALOR, se aplica a todo el archivo). Si el BL ya tiene expediente, los renglones se suman a ese. La hoja RECURSOS alimenta las listas de suplidores, clientes y administraciones: descargue la planilla de nuevo para tenerlas al día.",
     "exportXml": "Exportar a XML",
     "uploadFile": "Subir Archivo",
     "descargarPlanilla": "Descargar planilla base",
@@ -353,7 +391,6 @@
     "exportSigaXml": "Exportar XML DGA SIGA",
     "importSuccess": "Importación exitosa",
     "importSuccessCount": "Importación exitosa: {{count}} expediente(s) creado(s)",
-    "exportSigaSuccess": "XML SIGA generado",
     "parseError": "Error al procesar el archivo",
     "noRows": "El archivo no contiene filas con datos",
     "xmlNoReconocido": "El archivo no es un XML de declaración de SIGA (ImportDUA o ExportDUA).",
@@ -377,7 +414,23 @@
     "siga_sinRenglones": "no tiene renglones",
     "siga_partida": "renglón {{renglon}}: la partida «{{valor}}» no tiene 8 dígitos",
     "siga_unidad": "renglón {{renglon}}: la unidad «{{valor}}» no es un código de SIGA",
-    "siga_cantidad": "renglón {{renglon}}: sin cantidad"
+    "siga_cantidad": "renglón {{renglon}}: sin cantidad",
+    "importSumadosCount_one": "Renglones sumados a {{count}} expediente que ya existía.",
+    "importSumadosCount_other": "Renglones sumados a {{count}} expedientes que ya existían.",
+    "expedientesASumar": "Expedientes existentes a los que se suman renglones",
+    "tipoDeExpediente": "Tipo de expediente",
+    "tipoDeExpedienteHint": "Se aplica a los expedientes nuevos de esta planilla.",
+    "sumarExplicacion": "Estos BL ya tienen expediente. Los renglones de la planilla se suman al que existe; sus datos generales no cambian:",
+    "renglonesASumar_one": "se suma {{count}} renglón a los {{actuales}} que tiene",
+    "renglonesASumar_other": "se suman {{count}} renglones a los {{actuales}} que tiene",
+    "renglonesRepetidos": "BL {{bl}}: {{repetidos}} de {{total}} renglones parecen estar ya en el expediente. Si es la misma planilla, cancele para no duplicarlos.",
+    "xmlNoSeImporta": "Este XML no se importará.",
+    "exportSiga_guardado_one": "XML guardado:",
+    "exportSiga_guardado_other": "{{count}} XML guardados:",
+    "exportSiga_descargado_one": "XML en la carpeta de descargas:",
+    "exportSiga_descargado_other": "{{count}} XML en la carpeta de descargas:",
+    "exportCarpeta": "Se guarda un XML por expediente en la carpeta que elija. El navegador no admite Descargas ni Escritorio directamente: elija o cree una carpeta dentro.",
+    "siga_sinFactura": "tiene contenedores y ninguna factura: SIGA pedirá el número de la factura comercial"
   },
   "relacionados": {
     "title": "Relacionados",
@@ -445,18 +498,21 @@
     "tabEstatus": "Estatus de expedientes",
     "sinAcceso": "Su usuario no tiene acceso a reportería.",
     "expedientes": "Expedientes",
-    "expedientesMes": "Expedientes/mes",
-    "contenedoresMes": "Contenedores/mes",
+    "expedientesMes": "Expedientes / mes",
+    "contenedoresMes": "Contenedores / mes",
     "promRenglones": "Prom. renglones",
     "promContenedores": "Prom. contenedores",
     "ultimos5": "Últimos 5 expedientes",
     "art52": "Art. 52",
     "art52Nota": "Recargo Art. 52: expedientes llegados hace más de {{dias}} días y aún no presentados. Los ya presentados no se evalúan porque no se registra la fecha de presentación.",
     "clientesActivos": "Clientes activos",
-    "historialNota": "Un renglón no se duplica al repetirse en otro expediente: se agrega el expediente a la fila existente. Solo se duplica si cambia la partida o el código de producto.",
+    "historialNota": "Un producto sale una sola vez aunque se repita en varios expedientes, y su fila los lista todos. Es otra fila cuando cambia cualquier dato: partida, código, referencia, descripción, unidad, país o suplidor.",
     "porLlegar": "Expedientes por llegar",
     "llegadosNoPresentados": "Llegados no presentados",
-    "conRecargo": "Con recargo (Art. 52)"
+    "conRecargo": "Con recargo (Art. 52)",
+    "todosLosClientes": "Todos los clientes",
+    "verMas": "y {{count}} más",
+    "verMenos": "Ver menos"
   },
   "notifications": {
     "title": "Notificaciones",
@@ -487,7 +543,10 @@
     "errorPdf": "No se pudo generar el PDF.",
     "descargarPdf": "Descargar PDF",
     "pdfGuardado": "PDF guardado.",
-    "errorGuardarPdf": "No se pudo guardar. ¿Está abierto en otro programa?"
+    "buscar": "Buscar",
+    "copiar": "Copiar {{texto}}",
+    "copiado": "Copiado",
+    "errorGuardar": "No se pudo guardar. ¿Está abierto en otro programa?"
   },
   "settings": {
     "title": "Configuración",
@@ -514,7 +573,13 @@
     "isc_cajetilla10": "Cigarrillos, cajetilla de 10",
     "remarkSiga": "Observación SIGA estándar (Remark)",
     "remarkSigaHint": "El texto que llevan los expedientes nuevos y los importados de Excel en el Remark del XML de SIGA. Cada expediente guarda su propia copia: cambiarlo aquí no modifica los expedientes existentes.",
-    "remarkSigaOriginal": "Restablecer texto original"
+    "remarkSigaOriginal": "Restablecer texto original",
+    "excepciones": "Excepciones por cliente",
+    "excepcionesHint": "Los expedientes de estos clientes llevan su propio texto en vez del estándar.",
+    "agregarExcepcion": "Agregar excepción",
+    "mostrarExcepciones": "Mostrar excepciones",
+    "ocultarExcepciones": "Ocultar excepciones",
+    "confirmarEliminarExcepcion": "{{cliente}} volverá a usar la observación estándar en sus expedientes nuevos."
   },
   "preliq": {
     "titulo": "Preliquidación",

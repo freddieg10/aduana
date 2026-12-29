@@ -11,7 +11,9 @@ import { emptyPartida, withDerived } from './partida';
 import { findCountryByName } from '../data/countries';
 import { parseLegacyNotes } from './observaciones';
 import { ESTADO_LEGACY, NOMBRES_ESTADO, estadoPermitido } from './estados';
-import { HOJA_EXPEDIENTE, HOJA_RENGLONES } from './planilla';
+import { HOJA_EXPEDIENTE, HOJA_RECURSOS, HOJA_RENGLONES } from './planilla';
+import { claveBl } from './blUnico';
+import { remarkDe, type ExcepcionRemark } from './remarkSiga';
 import { resolverSuplidor } from './suplidores';
 import { tipoContenedor } from '../data/contenedores';
 
@@ -115,7 +117,7 @@ const FIELD_ALIASES: Record<FieldKey, string[]> = {
   pesoBrutoKg: ['pesobrutokg', 'pesobruto', 'bruto', 'grossweight'],
   pesoNetoKg: ['pesonetokg', 'pesoneto', 'neto', 'netweight'],
 
-  codigoPartida: ['codigopartida', 'partida', 'codigo', 'arancel', 'codigoarancelario', 'hscode', 'renglon', 'tariff'],
+  codigoPartida: ['codigopartida', 'partida', 'partidaarancelaria', 'codigo', 'arancel', 'codigoarancelario', 'hscode', 'renglon', 'tariff'],
   descripcion: ['descripcion', 'description', 'producto', 'mercaderia', 'articulo'],
   organico: ['organico', 'organic'],
   cantidad: ['cantidad', 'qty', 'quantity', 'cant'],
@@ -253,6 +255,9 @@ function leerLibro(data: ArrayBuffer | Uint8Array): { wb: XLSX.WorkBook; texto: 
 
 const esHoja = (nombre: string, hoja: string) => normalizeHeader(nombre) === normalizeHeader(hoja);
 
+/** The planilla's new rows start with these filled in, so on their own they do not make a renglón. */
+const CON_VALOR_INICIAL = new Set<FieldKey | undefined>(['certificadoOrigen', 'organico', 'gradoAlcohol', 'unitario']);
+
 /** RENGLONES: one renglón per row, one field per column. */
 function leerRenglones(ws: XLSX.WorkSheet, sheet: string, out: Pick<ParsedWorkbook, 'rows' | 'headers' | 'mapping'>, unmapped: Set<string>) {
   const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '' });
@@ -262,8 +267,8 @@ function leerRenglones(ws: XLSX.WorkSheet, sheet: string, out: Pick<ParsedWorkbo
     for (const [header, value] of Object.entries(raw)) {
       if (header.startsWith('__EMPTY')) continue;
       if (!out.headers.includes(header)) out.headers.push(header);
-      if (value !== '' && value !== null && value !== undefined) hasValue = true;
       const key = resolveHeader(header);
+      if (value !== '' && value !== null && value !== undefined && !CON_VALOR_INICIAL.has(key)) hasValue = true;
       if (key) {
         out.mapping[header] = key;
         // First alias wins if two columns map to the same field.
@@ -313,7 +318,7 @@ export function parseWorkbook(data: ArrayBuffer | Uint8Array): ParsedWorkbook {
     sheets: [hojaRenglones, hojaExpediente].filter((n): n is string => Boolean(n)),
     cabecera: { fields: {}, mapping: {}, extra: {} },
     hojasFaltantes: [!hojaRenglones && HOJA_RENGLONES, !hojaExpediente && HOJA_EXPEDIENTE].filter((n): n is string => Boolean(n)),
-    hojasIgnoradas: wb.SheetNames.filter((n) => n !== hojaRenglones && n !== hojaExpediente),
+    hojasIgnoradas: wb.SheetNames.filter((n) => n !== hojaRenglones && n !== hojaExpediente && !esHoja(n, HOJA_RECURSOS)),
   };
   const unmapped = new Set<string>();
   if (hojaRenglones) leerRenglones(wb.Sheets[hojaRenglones], hojaRenglones, out, unmapped);
@@ -464,6 +469,10 @@ export interface OpcionesImportacion {
   tasaCambio?: number;
   /** Observación SIGA for sheets that carry none (Configuración's standard remark). */
   observacionSiga?: string;
+  /** Clients whose expedientes carry another text than `observacionSiga`. */
+  remarkExcepciones?: ExcepcionRemark[];
+  /** Tipo of the expedientes for sheets that do not say: importación unless the user chose another. */
+  tipoExpediente?: TipoExpediente;
   /** Registered clientes, so an RNC or a name in IMPORTADOR fills the whole party. */
   clientes?: Cliente[];
   /** Registered suplidores, so a TID or a name in SUPLIDOR fills the whole supplier. */
@@ -484,11 +493,14 @@ function normalizeTipo(v: unknown): TipoExpediente {
  */
 export function rowsToExpedientes(
   rows: ParsedRow[],
-  { cabecera, tasaCambio = TASA_CAMBIO_DEFAULT, observacionSiga = REMARK_ESTANDAR, clientes = [], suplidores: maestro = [] }: OpcionesImportacion = {},
+  {
+    cabecera, tasaCambio = TASA_CAMBIO_DEFAULT, observacionSiga = REMARK_ESTANDAR, remarkExcepciones = [], tipoExpediente = 'importacion', clientes = [], suplidores: maestro = [],
+  }: OpcionesImportacion = {},
 ): NewExpediente[] {
   const grouped = new Map<string, ParsedRow[]>();
   rows.forEach((r) => {
-    const key = str(r.fields.docEmbarque).trim() || str(r.fields.reference).trim() || str(r.fields.noDeclaracion).trim();
+    // The same BL typed with or without spaces and dashes is the same shipment.
+    const key = claveBl(str(r.fields.docEmbarque)) || str(r.fields.reference).trim() || str(r.fields.noDeclaracion).trim();
     if (!grouped.has(key)) grouped.set(key, []);
     grouped.get(key)!.push(r);
   });
@@ -561,11 +573,11 @@ export function rowsToExpedientes(
 
     return {
       reference: str(f.reference) || str(f.docEmbarque) || noDeclaracion,
-      tipoExpediente: normalizeTipo(f.tipoExpediente),
+      tipoExpediente: str(f.tipoExpediente).trim() ? normalizeTipo(f.tipoExpediente) : tipoExpediente,
       status,
       declaracion: {
         idSecuencia: '',
-        observacionSiga: str(f.observacionSiga) || observacionSiga,
+        observacionSiga: str(f.observacionSiga) || remarkDe(importador, { remarkSiga: observacionSiga, remarkExcepciones }),
         eta: etaPendiente ? '' : str(f.eta),
         etaPendiente,
         tipoDespacho: normalizeTipoDespacho(f.tipoDespacho),
@@ -620,7 +632,8 @@ const ADMIN_INDEX = ADMINISTRACIONES.map((a) => ({
 export function findAdministracionByName(nombre: string): string | undefined {
   const n = normalizeHeader(nombre);
   if (!n) return undefined;
-  const hit = ADMIN_INDEX.find((a) => a.norm === n || a.short === n || n.endsWith(a.short));
+  // The full name first: AEROPUERTO ARROYO BARRIL also ends in the short name of ADMINISTRACION ARROYO BARRIL.
+  const hit = ADMIN_INDEX.find((a) => a.norm === n) ?? ADMIN_INDEX.find((a) => a.short === n) ?? ADMIN_INDEX.find((a) => n.endsWith(a.short));
   return hit?.codigo;
 }
 

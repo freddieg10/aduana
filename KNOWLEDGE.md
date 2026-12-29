@@ -294,6 +294,41 @@ above square fields, status levels drawn as a "ruta". The dashboard opens with h
 each level, each tile linking to that list. The status pie (13 slices) became labelled bars. No feature
 was removed; `@mui/icons-material` and `recharts` are gone. Rules for keeping it consistent: CLAUDE.md, *Look*.
 
+## 4h. Cambios pedidos el 2026-12-29 — done
+
+From Samuel Messina's list, through Freddie.
+
+- [x] **Nuevo Expediente desde BL**, beside "Nuevo Expediente": reads the PDF, asks for the tipo, and does
+  not go on without a BL number that is free. What was read goes to the new-expediente form to review; it
+  is created on Guardar.
+- [x] **País de procedencia** from the port of loading (discharge port for an exportación), through a table
+  of foreign ports; ambiguous or unknown ports give nothing. Port of entry, client and gross weight in KG
+  were read already.
+- [x] **Listado**: the BL is text with a copy button and no longer opens the expediente; the pencil does, and
+  its column moved to the front so it is always in view. New Administración column with its filter.
+- [x] **Planilla base**: RECURSOS sheet and drop-downs for suplidor, cliente and administración, centred bold
+  headers, FALSE / 0 / FOB÷CANTIDAD by default on every row. Suggestions while typing are Excel 365's own;
+  older versions show the full list. The lists are a copy: download the planilla again after adding
+  clients or suppliers.
+- [x] **BL único**: an Excel whose BL already has an expediente adds its renglones there, after showing which
+  and warning when they look repeated; a BL in use cannot be given to another expediente. *Interpretation:*
+  "FALTA BL" is a placeholder and may repeat; a SIGA XML for a BL in use is refused instead of added.
+- [x] **Tipo de expediente** chosen in the Excel preview.
+- [x] **Exportar**: Doc. Embarque → Cliente → Descripción → Estado → Renglones; `IMPORTDUA_<BL>.xml` /
+  `EXPORTDUA_<BL>.xml`, one per expediente, saved where the user says (a folder when there are several;
+  Chrome does not accept Downloads or Desktop themselves as that folder).
+- [x] **"Cannot find table 4" in SIGA**: see §6, *SIGA XML*.
+- [x] **Historial de productos**: a row per distinct product; the código may repeat. Replaces the rule of
+  2026-09-03 (a new row only when partida or código changed).
+- [x] **Reporte de clientes**: rows as tall as their five expedientes, and a client search beside the dates.
+- [x] **Planilla VUCE** in the VUCE tab: choose renglones (search in every column) and generate the workbook,
+  filled the way Samuel's two examples are: HS code without dots, ISO country, SIGA unit code, brand
+  and model blank, and the description repeated in ESPECIFICACION. Missing data is listed, not blocked.
+- [x] **Excepciones de la Observación SIGA** by client, in Configuración, folded until asked for.
+
+Samuel's team does not like the current look: five directions were drawn for them to choose from
+(private artifact, 2026-12-29). Nothing in the app changes until they pick one.
+
 ## 5. Known technical debt
 
 - Persistence is `localStorage` only, scoped to the login session: data survives a refresh and is wiped on logout (`clearPersistedData`). Fine for a single-user POC; a backend is required for multi-user use. Every store is `persist`-wrapped, so swapping storage for an API is the main job.
@@ -474,7 +509,22 @@ also names "productos del tabaco" for the 20% retail rate — the table is appli
 
 ### SIGA XML
 
-The DGA publishes the XSDs SIGA accepts on upload ("Archivos XSD necesarios para trabajar en SIGA", aduanas.gob.do/de-interes/descargas). Copies are in `docs/siga-xsd/`. `buildSigaImportXml` / `buildSigaExportXml` follow `ImportDUA.xsd` / `ExportDUA.xsd` element by element. Fields the app does not track but the schema requires (`BrandCode`, `ModelCode`, `ContainerPlate`) are emitted empty so SIGA asks for them on upload. The DGA also publishes field specs as spreadsheets (*declaration-information* / *declaration-export-information*, 77 fields each, 39 and 41 required); where they disagree with the XSD the XSD wins, because that is what validates the upload — the spec sheets name the header field `ImDeclarationNo` and spell `CommercialInvoiceno`, while the schema elements are `FormNo` and `CommercialInvoiceNo`. The required-document blocks (`ImpDeclarationDocument` / `ExpDeclarationRequiredDocument`) are `minOccurs="0"` and are omitted entirely: the app tracks invoices, not permits, so there is nothing to put in them. `xml.test.ts` parses the XSDs at test time and asserts that every element the builders emit exists in the schema and follows its `xs:sequence` order. Codes for ContainerType and RequiredDocumentCode are SIGA-internal and unknown; the app sends the container type's name. Declaration numbers follow `<AreaCode>-IC01-<YYMM>-<seq>` for imports and liquidations `<AreaCode>-CL11-<YYMM>-<seq>`.
+The DGA publishes the XSDs SIGA accepts on upload ("Archivos XSD necesarios para trabajar en SIGA", aduanas.gob.do/de-interes/descargas). Copies are in `docs/siga-xsd/`. `buildSigaImportXml` / `buildSigaExportXml` follow `ImportDUA.xsd` / `ExportDUA.xsd` element by element. Fields the app does not track but the schema requires (`BrandCode`, `ModelCode`, `ContainerPlate`) are emitted empty so SIGA asks for them on upload. The DGA also publishes field specs as spreadsheets (*declaration-information* / *declaration-export-information*, 77 fields each, 39 and 41 required); where they disagree with the XSD the XSD wins, because that is what validates the upload — the spec sheets name the header field `ImDeclarationNo` and spell `CommercialInvoiceno`, while the schema elements are `FormNo` and `CommercialInvoiceNo`. The required-document blocks (`ImpDeclarationDocument` / `ExpDeclarationRequiredDocument`) are `minOccurs="0"` but not optional in practice when there are containers: see *Cannot find table 4* below. `xml.test.ts` parses the XSDs at test time and asserts that every element the builders emit exists in the schema and follows its `xs:sequence` order. Codes for ContainerType and RequiredDocumentCode are SIGA-internal and unknown; the app sends the container type's name. Declaration numbers follow `<AreaCode>-IC01-<YYMM>-<seq>` for imports and liquidations `<AreaCode>-CL11-<YYMM>-<seq>`.
+
+**"Cannot find table 4"** (Samuel, 2026-12-29; stack `RegisterDUA.SetImpDeclarationDocument` →
+`DataTableCollection.get_Item(4)`). SIGA loads the file with .NET's `DataSet.ReadXml`, which makes one
+table per kind of block, and then takes them by position: declaration 0, supplier 1, product 2,
+container 3, document 4. Reproduced with `ReadXml`: a file with containers and no document block has
+four tables, so `Tables[4]` throws; one without containers does not get that far, which is why it only
+happened sometimes and why the accepted sample (no containers) loads. The app now emits a document block,
+the commercial invoice, whenever there are containers, and a blank supplier block when none is entered so
+that the positions hold. Its contents follow the DGA's draft on invoice payment methods (1 Oct 2019,
+<https://aduanas.gob.do/media/a3ehxx54/borrador-especificaciones-cambios-dua-importación-para-forma-de-pago-factura.pdf>):
+`RequiredDocumentCode` `RDOC-001` for the invoice, `N/D` where there is no name or phone, and
+`PaymentMethodCode` CL31-01 to CL31-07 (efectivo, cheque, tarjeta, transferencia, carta de crédito, dación
+en pago, donación). The app does not know the payment method and leaves it blank: SIGA asks for it ("Debe elegir
+una Forma de Pago"). *Inferred from the stack and the draft, not yet confirmed with a real upload.* For exports the
+document code is unknown and stays blank.
 
 **What SIGA really accepts** — from `docs/siga-muestras/ImportDUA-WH26070084A.xml`, a DUA that
 loaded without errors, where it departs from a literal reading of the XSD or the spec sheets:
@@ -615,3 +665,7 @@ Suplidores were left on their own `codigo` + `tid`; only the importer side was s
 | 2026-12-23 | PDF reading in the browser with pdf.js and layout rules, no OCR or external service | Shipping documents are client data; nothing leaves the machine and there is no backend. Everything read is a proposal the user ticks |
 | 2026-12-23 | A container number must pass its ISO 6346 check digit to be read from a PDF | It rejects misread or look-alike numbers outright |
 | 2026-12-17 | One `PdfPreviewDialog` for the preliquidación and the hoja de registro | Same preview/print/download behaviour; the hoja moved from HTML to PDF |
+| 2026-12-29 | Own OOXML writer (`libroXlsx.ts`, on fflate) for the planilla base | SheetJS's free version writes no styles, tables or data validation, and ExcelJS would add about 1 MB. Checked by opening the result in Excel 16 |
+| 2026-12-29 | Drop-downs of the planilla warn instead of forbidding | A new client or supplier must still fit in the sheet; it is registered later |
+| 2026-12-29 | Lines from a second Excel are added, never merged or replaced | Samuel asked for a sum; a line that looks repeated is only warned about, since two equal lines can be real |
+| 2026-12-29 | An expediente from a BL is reviewed in the form before it exists | A misread number would create a wrong unique BL |

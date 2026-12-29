@@ -1,6 +1,7 @@
 import type { EntidadAduanal, Expediente } from '../types';
 import { TIPOS_DESPACHO, UNIDADES, findTipoVehiculo } from '../data/catalogos';
 import { normalizeDocumento, TIPO_DOCUMENTO_DEFAULT } from './documento';
+import { facturasDe } from './xml';
 import { normalizarHs } from './preliquidacion';
 
 /**
@@ -14,6 +15,8 @@ export type ProblemaSiga =
   | { tipo: 'tipoDespacho' }
   | { tipo: 'sinSuplidor' }
   | { tipo: 'sinRenglones' }
+  /** With containers SIGA reads the required documents, and the invoice is the one the app can give. */
+  | { tipo: 'sinFactura' }
   | { tipo: 'partida'; renglon: number; valor: string }
   | { tipo: 'unidad'; renglon: number; valor: string }
   | { tipo: 'cantidad'; renglon: number }
@@ -52,6 +55,7 @@ export function validarSiga(e: Expediente): ProblemaSiga[] {
     out.push({ tipo: 'tipoDespacho' });
   }
 
+  if (e.contenedores.length > 0 && facturasDe(e).length === 0) out.push({ tipo: 'sinFactura' });
   if (e.partidas.length === 0) out.push({ tipo: 'sinRenglones' });
   e.partidas.forEach((p, i) => {
     const renglon = i + 1;

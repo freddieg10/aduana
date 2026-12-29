@@ -1,5 +1,6 @@
 import type { Cliente, EntidadAduanal, ExpedienteFormData, Suplidor, SuplidorMaestro } from '../types';
 import { PAIS_RD } from '../data/catalogos';
+import { findCountryByCode, findCountryByName } from '../data/countries';
 import type { ContenedorLeido, LecturaEmbarque, ParteLeida } from './lectorEmbarque';
 import { conDerivados } from './derivados';
 import { clienteToEntidad, nombreBase, normalizeDocumento, rncValido } from './documento';
@@ -7,7 +8,7 @@ import { maestroToSuplidor } from './suplidores';
 
 /** What a shipping document would change on an expediente, for the user to accept or not. */
 export type CampoPdf =
-  | 'docEmbarque' | 'importador' | 'suplidor' | 'puertoEntrada' | 'pesoBrutoKg' | 'eta' | 'fechaLlegadaReal'
+  | 'docEmbarque' | 'importador' | 'suplidor' | 'puertoEntrada' | 'paisProcedencia' | 'pesoBrutoKg' | 'eta' | 'fechaLlegadaReal'
   | 'transportistaNombre' | 'transporteNacionalidad' | 'medioTransporte' | 'noViaje' | 'manifiestoNo' | 'cargoControlNo';
 
 /**
@@ -113,6 +114,9 @@ export function proponerCampos(f: ExpedienteFormData, l: LecturaEmbarque, { clie
     }
   }
   agregar('puertoEntrada', d.puertoEntrada, expo ? l.puertoCarga : l.puertoDescarga);
+  // Where an import was loaded, or where an export is going: the same field of the declaration.
+  const pais = expo ? l.paisDescarga : l.paisCarga;
+  if (pais && pais !== PAIS_RD && pais !== d.paisProcedenciaCodigo) agregar('paisProcedencia', d.paisProcedenciaNombre, findCountryByCode(pais)?.nombre);
   const { pesoBrutoKg } = f.pesoMercancia;
   if (l.pesoBruto && Math.abs(l.pesoBruto.kg - pesoBrutoKg) >= 0.005) {
     out.push({
@@ -159,6 +163,7 @@ export function aplicarEmbarque(
     } else if (campo === 'suplidor') {
       if (parte.suplidor) suplidores = [...suplidores, parte.suplidor];
     } else if (campo === 'pesoBrutoKg') pesoMercancia = { ...pesoMercancia, pesoBrutoKg: Number(nuevo) };
+    else if (campo === 'paisProcedencia') Object.assign(declaracion, { paisProcedenciaCodigo: findCountryByName(nuevo)?.codigo ?? '', paisProcedenciaNombre: nuevo });
     else if (campo === 'docEmbarque' || campo === 'puertoEntrada') declaracion[campo] = nuevo;
     else if (campo === 'eta') { declaracion.eta = nuevo; declaracion.etaPendiente = false; }
     else informacionAdicional[campo] = nuevo;

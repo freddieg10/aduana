@@ -11,6 +11,7 @@ import { REMARK_ESTANDAR } from '../../data/catalogos';
 import NumberField from '../../components/NumberField';
 import Encabezado from '../../components/Encabezado';
 import { Panel, Seccion } from '../../components/Panel';
+import RemarkExcepciones from './RemarkExcepciones';
 
 /**
  * The standard Observación SIGA: what a new expediente (or an imported one) carries as the DUA's
@@ -45,6 +46,7 @@ function RemarkSiga() {
             {t('settings.remarkSigaOriginal')}
           </Button>
         </Box>
+        <RemarkExcepciones />
       </Seccion>
   );
 }

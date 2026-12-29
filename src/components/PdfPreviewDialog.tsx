@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material';
 import { Download, Print } from './iconos';
-import { guardarPdf } from '../utils/guardarArchivo';
+import { guardarArchivo } from '../utils/guardarArchivo';
 
 interface Props {
   titulo: string;
@@ -54,9 +54,9 @@ export default function PdfPreviewDialog({ titulo, nombreArchivo, generar, onClo
     if (!pdf) return;
     setAviso(null);
     try {
-      if (await guardarPdf(pdf.blob, nombreArchivo) === 'guardado') setAviso({ severidad: 'success', texto: t('common.pdfGuardado') });
+      if (await guardarArchivo(pdf.blob, nombreArchivo) === 'guardado') setAviso({ severidad: 'success', texto: t('common.pdfGuardado') });
     } catch {
-      setAviso({ severidad: 'error', texto: t('common.errorGuardarPdf') });
+      setAviso({ severidad: 'error', texto: t('common.errorGuardar') });
     }
   };
 

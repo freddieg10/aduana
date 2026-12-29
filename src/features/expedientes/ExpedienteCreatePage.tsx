@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Alert, Box, Button } from '@mui/material';
 import { Save } from '../../components/iconos';
@@ -9,6 +9,7 @@ import type { ExpedienteFormData, Observacion, TipoExpediente } from '../../type
 import { makeObservacion } from '../../utils/observaciones';
 import { emptyFormData } from '../../utils/expedienteDefaults';
 import { validarExpediente } from '../../utils/validacionExpediente';
+import { expedienteConBl } from '../../utils/blUnico';
 import { useSettingsStore } from '../../store/settingsStore';
 import ExpedienteForm from '../../components/ExpedienteForm';
 import ObservationsTimeline from '../../components/ObservationsTimeline';
@@ -27,15 +28,18 @@ export default function ExpedienteCreatePage() {
   const tipoFromUrl = (searchParams.get('tipo') as TipoExpediente) || 'importacion';
   const tasaUsd = useSettingsStore((s) => s.tasaUsd);
   const remarkSiga = useSettingsStore((s) => s.remarkSiga);
-  const [form, setForm] = useState<ExpedienteFormData>(() => emptyFormData(tipoFromUrl, tasaUsd, remarkSiga));
+  /* "Nuevo expediente desde BL" comes with the form filled in from the PDF, to review and save here. */
+  const desdeBl = (useLocation().state as { desdeBl?: ExpedienteFormData } | null)?.desdeBl;
+  const [form, setForm] = useState<ExpedienteFormData>(() => desdeBl ?? emptyFormData(tipoFromUrl, tasaUsd, remarkSiga));
   const [observaciones, setObservaciones] = useState<Observacion[]>([]);
   const [success, setSuccess] = useState(false);
 
   const usuario = currentUser?.name ?? 'Usuario';
-  const errores = validarExpediente(form);
+  const enUso = useExpedientesStore((s) => (success ? undefined : expedienteConBl(form.declaracion.docEmbarque, s.expedientes)));
+  const errores = validarExpediente(form, { blEnUso: Boolean(enUso) });
 
   const handleCreate = () => {
-    if (errores.length) return;
+    if (errores.length || success) return;
     create({
       ...form,
       reference: form.reference || form.declaracion.noDeclaracion || form.declaracion.docEmbarque,
@@ -60,7 +64,9 @@ export default function ExpedienteCreatePage() {
 
       {success && <Alert severity="success" sx={{ mb: 2 }}>{t('expediente.createSuccess')}</Alert>}
 
-      <ExpedienteForm value={form} onChange={setForm} />
+      {desdeBl && !success && <Alert severity="info" sx={{ mb: 2 }}>{t('lectorPdf.revisar')}</Alert>}
+
+      <ExpedienteForm value={form} onChange={setForm} blEnUso={enUso} />
 
       <Panel sx={{ mt: 3 }}>
         <Seccion>

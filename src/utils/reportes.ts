@@ -139,22 +139,18 @@ export interface FilaHistorial {
   descripcion: string;
   unidad: string;
   pais: string;
-  /** Every supplier the product came from, " / " apart. */
   suplidor: string;
   expedientes: { id: string; reference: string; status: string }[];
   veces: number;
 }
 
-const normalizar = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toUpperCase();
+const normalizar = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
 
 /**
- * Every renglón the brokerage has keyed in, de-duplicated per Freddie's rule: re-entering
- * the same product on another expediente does not create a second row, it only adds that
- * expediente to the existing one. A new row appears only when the partida or the código de
- * producto changes.
- *
- * When a line has no código de producto (older records), the normalised description stands in
- * for it — otherwise every unrelated product sharing a tariff heading would collapse together.
+ * Every product the brokerage has classified, to look up how one was declared before. Two
+ * renglones are the same product only when everything the report shows of them is the same:
+ * then the second one just adds its expediente to the row. The código de producto alone does not
+ * tell products apart, because clients repeat one code over a whole invoice (Samuel, 2026-12-29).
  *
  * The list is built from what is currently keyed in, so it also carries each expediente's
  * status, as the notes asked.
@@ -162,35 +158,28 @@ const normalizar = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').tri
 export function historialProductos(expedientes: Expediente[], clienteKey?: string): FilaHistorial[] {
   const filas = new Map<string, FilaHistorial>();
 
-  for (const e of expedientes) {
+  // The latest expediente first, in each row.
+  for (const e of [...expedientes].sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
     if (clienteKey && entidadKey(e.importador) !== clienteKey) continue;
 
     for (const p of e.partidas) {
-      const suplidor = suplidorDePartida(p, e.suplidores);
-      const key = [
-        normalizar(p.codigoPartida),
-        p.codigoProducto ? normalizar(p.codigoProducto) : normalizar(p.descripcion),
-      ].join('|');
-
-      const fila = filas.get(key) ?? {
-        id: key,
+      const datos = {
         arancel: p.codigoPartida,
         codigoProducto: p.codigoProducto,
         referencia: referenciaProducto(p.descripcion),
         descripcion: p.descripcion,
         unidad: nombreUnidad(p.unidad),
         pais: p.paisOrigen,
-        suplidor: '',
-        expedientes: [],
-        veces: 0,
+        suplidor: suplidorDePartida(p, e.suplidores),
       };
+      const id = Object.values(datos).map(normalizar).join('|');
+      const fila = filas.get(id) ?? { id, ...datos, expedientes: [], veces: 0 };
 
       fila.veces += 1;
-      if (suplidor && !fila.suplidor.split(' / ').includes(suplidor)) fila.suplidor = [fila.suplidor, suplidor].filter(Boolean).join(' / ');
       if (!fila.expedientes.some((x) => x.id === e.id)) {
         fila.expedientes.push({ id: e.id, reference: e.reference, status: e.status });
       }
-      filas.set(key, fila);
+      filas.set(id, fila);
     }
   }
 

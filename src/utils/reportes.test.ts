@@ -92,7 +92,7 @@ describe('historialProductos', () => {
   const base = exp({ id: 'e1', reference: 'DEC-1' });
 
   it('does not duplicate a product that reappears on another file', () => {
-    const otro = exp({ id: 'e2', reference: 'DEC-2', partidas: [partida({ id: 'p9', codigoPartida: '4818.30.00', codigoProducto: 'SP4020', descripcion: 'Servilletas' })] });
+    const otro = exp({ id: 'e2', reference: 'DEC-2', partidas: [partida({ id: 'p9', codigoPartida: '4818.30.00', codigoProducto: 'SP4020', descripcion: ' SERVILLETAS ' })] });
     const filas = historialProductos([base, otro]);
     expect(filas).toHaveLength(1);
     expect(filas[0].veces).toBe(2);
@@ -109,7 +109,21 @@ describe('historialProductos', () => {
     expect(historialProductos([base, otro])).toHaveLength(2);
   });
 
-  it('falls back to the description when there is no product code', () => {
+  it('lists every product of a file whose lines share one product code (Samuel, 2026-12-29)', () => {
+    const mismo = { codigoPartida: '9403.40.00', codigoProducto: 'RP-7' };
+    const e = exp({ partidas: ['MESA (M-1)', 'SILLA (S-1)', 'SILLA (S-2)'].map((descripcion) => partida({ ...mismo, descripcion })) });
+    expect(historialProductos([e]).map((f) => f.referencia)).toEqual(['M-1', 'S-1', 'S-2']);
+  });
+
+  it('the same description is another product when anything else differs', () => {
+    const base = { codigoPartida: '9403.40.00', codigoProducto: 'RP-7', descripcion: 'SILLA', unidad: '1', paisOrigen: 'CHINA' };
+    const e = exp({ partidas: [base, { ...base, paisOrigen: 'INDIA' }, { ...base, unidad: '3' }, { ...base, suplidor: 'Otro' }, base].map(partida) });
+    const filas = historialProductos([e]);
+    expect(filas).toHaveLength(4);
+    expect(filas.map((f) => f.veces).sort()).toEqual([1, 1, 1, 2]);
+  });
+
+  it('tells products without a code apart by their description', () => {
     const a = exp({ id: 'e1', partidas: [partida({ id: 'p1', codigoPartida: '5208.11.01', descripcion: 'Telas' })] });
     const b = exp({ id: 'e2', partidas: [partida({ id: 'p2', codigoPartida: '5208.11.01', descripcion: 'Hilos' })] });
     expect(historialProductos([a, b])).toHaveLength(2);
@@ -139,9 +153,9 @@ describe('historialProductos', () => {
       partidas: [partida({ codigoPartida: '1', codigoProducto: 'A', suplidor: 'Sup Dos' }), partida({ codigoPartida: '1', codigoProducto: 'B' })],
     });
     expect(historialProductos([e]).map((f) => f.suplidor)).toEqual(['Sup Dos', 'Sup Uno']);
-    // The same product bought from both stays one row that names both.
+    // Bought from another supplier it is another row.
     const otro = exp({ id: 'e2', partidas: [partida({ codigoPartida: '1', codigoProducto: 'A', suplidor: 'Sup Uno' })] });
-    expect(historialProductos([e, otro]).find((f) => f.codigoProducto === 'A')?.suplidor).toBe('Sup Dos / Sup Uno');
+    expect(historialProductos([e, otro]).filter((f) => f.codigoProducto === 'A').map((f) => f.suplidor)).toEqual(['Sup Dos', 'Sup Uno']);
   });
 });
 

@@ -1,4 +1,4 @@
-import type { Cliente, Contenedor, EntidadAduanal, Partida, Suplidor, TipoDocumento } from '../types';
+import type { Cliente, Contenedor, DocumentoFactura, EntidadAduanal, Partida, Suplidor, TipoDocumento } from '../types';
 import type { NewExpediente } from '../store/expedientesStore';
 import { ESTADO_PRODUCTO_DEFAULT, PAIS_RD, TIPOS_DESPACHO, TIPO_DESPACHO_DEFAULT, findAdministracion, findRegimen, tipoVehiculoSiga, unidadSiga } from '../data/catalogos';
 import { tipoContenedor } from '../data/contenedores';
@@ -9,6 +9,8 @@ import { conDerivados } from './derivados';
 import { emptyFormData } from './expedienteDefaults';
 import { emptyPartida, withDerived } from './partida';
 import { redondear } from './preliquidacion';
+import { remarkDe, type ExcepcionRemark } from './remarkSiga';
+import { DOC_FACTURA_COMERCIAL } from './xml';
 
 /**
  * SIGA DUA XML -> expedientes: the way back from `xml.ts`. Reads ImportDUA and ExportDUA files,
@@ -133,17 +135,30 @@ function suplidor(s: Element): Suplidor {
   return { codigo, tipoDocumento, nombre: texto(s, 'ForeignSupplierName'), nacionalidad: pais(texto(s, 'ForeignSupplierNationality') || paisDocumento || '') };
 }
 
+/** The invoices among the required documents; the number the header already has is not repeated. */
+function facturas(d: Element, suplidores: Suplidor[]): DocumentoFactura[] {
+  // An export's go without a code, so there every numbered document is taken.
+  return [...hijos(d, 'ImpDeclarationDocument').filter((x) => texto(x, 'RequiredDocumentCode') === DOC_FACTURA_COMERCIAL), ...hijos(d, 'ExpDeclarationRequiredDocument')]
+    .filter((x) => texto(x, 'RequiredDocumentNo') && texto(x, 'RequiredDocumentNo') !== texto(d, 'CommercialInvoiceNo'))
+    .map((x) => ({
+      id: crypto.randomUUID(), numeroFactura: texto(x, 'RequiredDocumentNo'), fechaFactura: '', valorFactura: 0,
+      codigoSuplidor: suplidores.find((s) => s.nombre === texto(x, 'BizDocIssuerName'))?.codigo ?? '',
+    }));
+}
+
 export interface OpcionesXml {
   /** The DUA carries no exchange rate: the one in Configuración is used. */
   tasaCambio?: number;
   /** Observación SIGA for a declaration whose Remark is empty. */
   observacionSiga?: string;
+  /** Clients whose DUAs carry another text than `observacionSiga`. */
+  remarkExcepciones?: ExcepcionRemark[];
   clientes?: Cliente[];
   /** The tests run without a browser and pass their own. */
   parser?: { parseFromString: (texto: string, tipo: 'text/xml') => unknown };
 }
 
-function declaracionAExpediente(d: Element, impo: boolean, { tasaCambio, observacionSiga, clientes }: OpcionesXml): ResultadoXml {
+function declaracionAExpediente(d: Element, impo: boolean, { tasaCambio, observacionSiga, remarkExcepciones = [], clientes }: OpcionesXml): ResultadoXml {
   const base = emptyFormData(impo ? 'importacion' : 'exportacion', tasaCambio, observacionSiga);
   const prefijo = impo ? 'Imp' : 'Exp';
   const despacho = texto(d, 'ClearanceType');
@@ -155,6 +170,8 @@ function declaracionAExpediente(d: Element, impo: boolean, { tasaCambio, observa
   const importador = parte(d, impo ? 'Importer' : 'Exporter', clientes);
   const docEmbarque = texto(d, 'BLNo');
   const comprador = impo ? undefined : parte(d, 'Buyer');
+  // A block without name or code only holds the place of a supplier nobody typed.
+  const suplidores = hijos(d, `${prefijo}DeclarationSupplier`).map(suplidor).filter((s) => s.codigo || s.nombre);
 
   const expediente: NewExpediente = conDerivados({
     ...base,
@@ -172,13 +189,14 @@ function declaracionAExpediente(d: Element, impo: boolean, { tasaCambio, observa
       paisProcedenciaCodigo: paisCodigo,
       paisProcedenciaNombre: findCountryByCode(paisCodigo)?.nombre ?? '',
       facturaComercialNo: texto(d, 'CommercialInvoiceNo'),
-      observacionSiga: texto(d, 'Remark') || base.declaracion.observacionSiga,
+      observacionSiga: texto(d, 'Remark') || remarkDe(importador, { remarkSiga: base.declaracion.observacionSiga, remarkExcepciones }),
     },
     importador,
     consignatario: impo ? parte(d, 'Consignee', clientes) : { ...importador },
     agenteAduanal: texto(d, 'DeclarantCode') ? parte(d, 'Declarant') : base.agenteAduanal,
     compradorExportacion: comprador?.codigo || comprador?.nombre ? comprador : base.compradorExportacion,
-    suplidores: hijos(d, `${prefijo}DeclarationSupplier`).map(suplidor),
+    suplidores,
+    documentos: facturas(d, suplidores),
     contenedores: hijos(d, `${prefijo}DeclarationContainer`).map(contenedor),
     valores: { ...base.valores, seguro: numero(d, 'InsuranceValue'), flete: numero(d, 'FreightValue'), otros: numero(d, 'OtherValue') },
     regimenAduanero: regimen ? { codigo: regimen, nombre: findRegimen(regimen)?.nombre ?? '', acuerdo: texto(d, 'AgreementCode') } : base.regimenAduanero,

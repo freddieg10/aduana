@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { buildSigaImportXml, buildSigaExportXml, buildSigaXmlFiles, escapeXml, SIGA_NS_IMPORT, SIGA_NS_EXPORT } from './xml';
+import { buildSigaImportXml, buildSigaExportXml, archivosSiga, facturasDe, escapeXml, SIGA_NS_IMPORT, SIGA_NS_EXPORT } from './xml';
 import { ExpedienteStatus } from '../types';
 import type { Expediente } from '../types';
 import { emptyPartida, withDerived } from './partida';
@@ -192,17 +192,61 @@ describe('buildSigaExportXml (ExportDUA.xsd)', () => {
   });
 });
 
-describe('buildSigaXmlFiles', () => {
-  it('splits a mixed selection into one file per schema', () => {
-    const files = buildSigaXmlFiles([sample, exportSample], NOW);
-    expect(files.map((f) => f.tipo)).toEqual(['importacion', 'exportacion']);
-    expect(files[0].count).toBe(1);
+describe('archivosSiga', () => {
+  const con = (docEmbarque: string, base = sample, reference = 'R-1') => ({ ...base, reference, declaracion: { ...base.declaracion, docEmbarque } });
+
+  it('gives one file per expediente, named after its BL', () => {
+    const files = archivosSiga([con('WH26070084A'), con('HLCU 2026/45', exportSample), con('')], NOW);
+    expect(files.map((f) => f.nombre)).toEqual(['IMPORTDUA_WH26070084A.xml', 'EXPORTDUA_HLCU_2026_45.xml', 'IMPORTDUA_R-1.xml']);
     expect(files[0].xml).toContain('<ImportDUA');
     expect(files[1].xml).toContain('<ExportDUA');
+    for (const f of files) expect(f.xml.match(/<(?:Imp|Exp)Declaration /g)).toHaveLength(1);
   });
 
-  it('returns nothing for an empty selection', () => {
-    expect(buildSigaXmlFiles([], NOW)).toEqual([]);
+  it('two of the same BL do not overwrite each other; pre-liquidaciones are not declared', () => {
+    expect(archivosSiga([con('BL1'), con('BL1'), { ...con('BL2'), tipoExpediente: 'preliquidacion' }], NOW).map((f) => f.nombre)).toEqual(['IMPORTDUA_BL1.xml', 'IMPORTDUA_BL1_2.xml']);
+    expect(archivosSiga([], NOW)).toEqual([]);
+  });
+});
+
+/*
+ * SIGA reads the file into a DataSet: one table per kind of block, in the order they appear, and
+ * it asks for them by number. "Cannot find table 4" is the fifth one missing.
+ */
+describe('las tablas que SIGA busca por posición', () => {
+  const tablas = (xml: string) => [...new Set([...xml.matchAll(/<((?:Imp|Exp)Declaration\w*)[\s>]/g)].map((m) => m[1]))];
+  const contenedor = { id: 'c1', tipo: '40 HC', numero: 'MSKU7654321', sello1: '', sello2: '' };
+  const conCarga: typeof sample = { ...sample, contenedores: [contenedor] };
+  const CINCO = ['ImpDeclaration', 'ImpDeclarationSupplier', 'ImpDeclarationProduct', 'ImpDeclarationContainer', 'ImpDeclarationDocument'];
+
+  it('con contenedores el documento está siempre, haya o no factura y suplidor', () => {
+    const sinNada = { ...conCarga, documentos: [], suplidores: [], partidas: conCarga.partidas.map((p) => ({ ...p, facturaDva: '' })), declaracion: { ...conCarga.declaracion, facturaComercialNo: '' } };
+    for (const e of [conCarga, sinNada]) expect(tablas(buildSigaImportXml([e], NOW))).toEqual(CINCO);
+    // An empty element would not make a table: it needs its columns.
+    expect(buildSigaImportXml([sinNada], NOW)).toMatch(/<ImpDeclarationDocument>\s*<RequiredDocumentCode>RDOC-001</);
+  });
+
+  it('sin contenedores no va, porque ocuparía el lugar de ellos', () => {
+    expect(tablas(buildSigaImportXml([{ ...sample, contenedores: [] }], NOW))).toEqual(CINCO.slice(0, 3));
+  });
+
+  it('en exportación, detrás de los contenedores y emitido por el exportador', () => {
+    const xml = buildSigaExportXml([{ ...exportSample, contenedores: [contenedor] }], NOW);
+    expect(tablas(xml).slice(-2)).toEqual(['ExpDeclarationContainer', 'ExpDeclarationRequiredDocument']);
+    expect(xml).toContain(`<BizDocIssuerName>${exportSample.importador.nombre}</BizDocIssuerName>`);
+    expect(xml).not.toContain('PaymentMethodCode');
+  });
+
+  it('lleva cada factura una vez, con su suplidor', () => {
+    const e = {
+      ...conCarga,
+      suplidores: [{ codigo: 'S1', nombre: 'Uno', nacionalidad: '' }, { codigo: 'S2', nombre: 'Dos', nacionalidad: '' }],
+      documentos: [{ id: 'd', numeroFactura: 'F-1', fechaFactura: '', codigoSuplidor: 'S2', valorFactura: 0 }],
+      partidas: ['F-1', 'f1', 'F-9', ''].map((facturaDva) => ({ ...conCarga.partidas[0], facturaDva, suplidor: 'Dos' })),
+      declaracion: { ...conCarga.declaracion, facturaComercialNo: 'F-10' },
+    };
+    expect(facturasDe(e)).toEqual([{ numero: 'F-1', emisor: 'Dos' }, { numero: 'F-9', emisor: 'Dos' }, { numero: 'F-10', emisor: 'Uno' }]);
+    expect(buildSigaImportXml([e], NOW).match(/<ImpDeclarationDocument>/g)).toHaveLength(3);
   });
 });
 
@@ -250,6 +294,8 @@ describe('SIGA element order matches the XSD sequence', () => {
   const FUERA_DEL_XSD: Record<string, string[]> = {
     ImpDeclarationProduct: ['Remark'],
     ExpDeclarationProduct: ['Remark'],
+    // From the DGA's 2019 note on the payment method of commercial invoices.
+    ImpDeclarationDocument: ['PaymentMethodCode', 'PaymentMethodName'],
   };
 
   /** Every emitted child must exist in the schema block and follow the schema order. */

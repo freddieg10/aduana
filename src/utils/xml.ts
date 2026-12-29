@@ -1,8 +1,9 @@
-import type { Expediente, Partida } from '../types';
+import type { Expediente, Partida, Suplidor } from '../types';
 import { findCountryByName } from '../data/countries';
 import { findPuerto } from '../data/puertos';
 import { PAIS_RD, REMARK_ESTANDAR, tipoDespachoCodigo, unidadSiga } from '../data/catalogos';
-import { sigaPartyCode } from './documento';
+import { normalizeDocumento, sigaPartyCode } from './documento';
+import { nombreConBl } from './nombreArchivo';
 import { normalizarHs } from './preliquidacion';
 
 export function escapeXml(s: unknown): string {
@@ -60,7 +61,9 @@ export const SIGA_NS_EXPORT = 'http://aduanas.gob.do/XSD/ExportClearance/ExportD
  *    SIGA code, HSCode has no dots;
  *  - unknown dates are 1900-01-01T12:00:00, unknown brand/model codes 0 with name NA, and a
  *    product without a registered code is declared temporary with its line number as code;
- *  - each product repeats its description in a Remark the published XSD does not list.
+ *  - each product repeats its description in a Remark the published XSD does not list;
+ *  - SIGA loads the file into a .NET DataSet, which makes one table per kind of block, and takes
+ *    them by position: supplier 1, product 2, container 3, document 4. See `documentos`.
  */
 const SIN_FECHA = '1900-01-01T12:00:00';
 
@@ -140,13 +143,67 @@ const contenedor = (c: Expediente['contenedores'][number], D: number) => [
   el('ContainerPlate', {}, '', D),
 ];
 
+/**
+ * "Factura comercial" in SIGA's table of required documents, and the placeholder for an unknown
+ * issuer: both as the DGA's own sample writes them ("Especificaciones de modificación en DUA
+ * Importación para Forma de Pago de Facturas", 1 October 2019, section 2.2).
+ */
+export const DOC_FACTURA_COMERCIAL = 'RDOC-001';
+const NO_DISPONIBLE = 'N/D';
+
+/** The invoices of the expediente, each once, with the supplier that issued it. */
+export function facturasDe(e: Pick<Expediente, 'documentos' | 'partidas' | 'suplidores' | 'declaracion'>): { numero: string; emisor: string }[] {
+  const primero = e.suplidores[0]?.nombre ?? '';
+  const porCodigo = (codigo: string) => e.suplidores.find((s) => normalizeDocumento(codigo) && normalizeDocumento(s.codigo) === normalizeDocumento(codigo))?.nombre;
+  const todas = [
+    ...e.documentos.map((d) => ({ numero: d.numeroFactura.trim(), emisor: porCodigo(d.codigoSuplidor) ?? primero })),
+    ...e.partidas.map((p) => ({ numero: p.facturaDva.trim(), emisor: p.suplidor || primero })),
+    { numero: e.declaracion.facturaComercialNo.trim(), emisor: primero },
+  ];
+  const vistas = new Set<string>();
+  return todas.filter(({ numero }) => {
+    const clave = normalizeDocumento(numero);
+    if (!clave || vistas.has(clave)) return false;
+    vistas.add(clave);
+    return true;
+  });
+}
+
+/**
+ * The required documents (the invoices). "Cannot find table 4" is SIGA asking for this block:
+ * with containers in the file it always goes on to read the documents, so a DUA with containers
+ * and no document fails to load. Without containers it must be left out, because it would
+ * take the containers' place (the accepted sample has neither).
+ *
+ * With no invoice typed the block still goes, with its number blank for SIGA to ask. So does the
+ * payment method, which a factura comercial needs and the app does not track.
+ */
+function documentos(e: Expediente, impo: boolean, D: number): string[] {
+  if (e.contenedores.length === 0) return [];
+  const facturas = facturasDe(e);
+  return (facturas.length ? facturas : [{ numero: '', emisor: e.suplidores[0]?.nombre ?? '' }]).map((f) => el(impo ? 'ImpDeclarationDocument' : 'ExpDeclarationRequiredDocument', {}, [
+    // The DGA documents the code for imports only: on an export SIGA asks which document it is.
+    el('RequiredDocumentCode', {}, impo ? DOC_FACTURA_COMERCIAL : '', D + 1),
+    el('OtherDocTypeDesc', {}, '', D + 1),
+    el('RequiredDocumentNo', {}, f.numero, D + 1),
+    // An export is invoiced by the exporter.
+    el('BizDocIssuerName', {}, (impo ? f.emisor : e.importador.nombre) || NO_DISPONIBLE, D + 1),
+    el('BizDocIssuerEmail', {}, '', D + 1),
+    el('BizDocIssuerTel', {}, NO_DISPONIBLE, D + 1),
+    ...(impo ? [el('PaymentMethodCode', {}, '', D + 1), el('PaymentMethodName', {}, '', D + 1)] : []),
+  ], D));
+}
+
+/** Holds the supplier's place when there is none, or every block after it would be read as the one before. */
+const SIN_SUPLIDOR: Suplidor = { codigo: '', nombre: '', nacionalidad: '' };
+
 function impDeclaration(e: Expediente, now: Date): string {
   const d = e.declaracion;
   const ia = e.informacionAdicional;
   const D = 2;
   const decl = declarante(e);
 
-  const suppliers = e.suplidores.map((s) => el('ImpDeclarationSupplier', {}, [
+  const suppliers = (e.suplidores.length ? e.suplidores : [SIN_SUPLIDOR]).map((s) => el('ImpDeclarationSupplier', {}, [
     el('ForeignSupplierName', {}, s.nombre, D + 2),
     el('ForeignSupplierCode', {}, sigaPartyCode({ codigo: s.codigo, tipoDocumento: s.tipoDocumento ?? 'TID', paisDocumento: countryCode(s.nacionalidad) }), D + 2),
     el('ForeignSupplierNationality', {}, countryCode(s.nacionalidad) || s.nacionalidad, D + 2),
@@ -196,6 +253,7 @@ function impDeclaration(e: Expediente, now: Date): string {
     ...suppliers,
     ...products,
     ...containers,
+    ...documentos(e, true, D + 1),
   ], 1);
 }
 
@@ -242,6 +300,7 @@ function expDeclaration(e: Expediente, now: Date): string {
     el('Remark', {}, d.observacionSiga ?? REMARK_ESTANDAR, D),
     ...products,
     ...containers,
+    ...documentos(e, false, D + 1),
   ], 1);
 }
 
@@ -261,26 +320,20 @@ export function buildSigaExportXml(expedientes: Expediente[], now = new Date()):
 }
 
 /**
- * Convenience: one SIGA file per tipo. SIGA has separate schemas for import and export,
- * so a mixed selection yields up to two documents.
+ * The files to upload, one per expediente: SIGA registers one declaration at a time. Each is named
+ * after its BL, IMPORTDUA_<BL>.xml or EXPORTDUA_<BL>.xml (Samuel, 2026-12-29).
  */
-export function buildSigaXmlFiles(expedientes: Expediente[], now = new Date()): { tipo: 'importacion' | 'exportacion'; xml: string; count: number }[] {
-  const imports = expedientes.filter((e) => e.tipoExpediente === 'importacion');
-  const exports = expedientes.filter((e) => e.tipoExpediente === 'exportacion');
-  const out: { tipo: 'importacion' | 'exportacion'; xml: string; count: number }[] = [];
-  if (imports.length) out.push({ tipo: 'importacion', xml: buildSigaImportXml(imports, now), count: imports.length });
-  if (exports.length) out.push({ tipo: 'exportacion', xml: buildSigaExportXml(exports, now), count: exports.length });
-  return out;
-}
-
-/* ------------------------------------------------------------------ */
-
-export function downloadTextFile(content: string, fileName: string, mime = 'application/xml') {
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  a.click();
-  URL.revokeObjectURL(url);
+export function archivosSiga(expedientes: Expediente[], now = new Date()): { nombre: string; xml: string }[] {
+  const usados = new Map<string, number>();
+  return expedientes.filter((e) => e.tipoExpediente !== 'preliquidacion').map((e) => {
+    const expo = e.tipoExpediente === 'exportacion';
+    const nombre = nombreConBl(expo ? 'EXPORTDUA' : 'IMPORTDUA', e, 'xml');
+    // Two files of the same shipment would overwrite each other in the folder.
+    const repetido = usados.get(nombre) ?? 0;
+    usados.set(nombre, repetido + 1);
+    return {
+      nombre: repetido ? nombre.replace(/\.xml$/, `_${repetido + 1}.xml`) : nombre,
+      xml: expo ? buildSigaExportXml([e], now) : buildSigaImportXml([e], now),
+    };
+  });
 }

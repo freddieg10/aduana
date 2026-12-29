@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as XLSX from 'xlsx';
 import type { Cliente, SuplidorMaestro } from '../types';
 import { normalizeHeader, resolveHeader, parseWorkbook, rowsToExpedientes, parsePartidas, findAdministracionByName } from './excel';
+import { ADMINISTRACIONES } from '../data/catalogos';
 import { COLUMNAS_RENGLONES, CAMPOS_EXPEDIENTE, construirPlanillaBase } from './planilla';
 
 function workbook(sheets: Record<string, unknown[][]>): Uint8Array {
@@ -118,11 +119,13 @@ describe('parseWorkbook: only the RENGLONES and EXPEDIENTE sheets', () => {
 });
 
 describe('planilla base', () => {
+  const abrirPlanilla = () => XLSX.read(construirPlanillaBase({ clientes: [BRAVO], suplidores: [{ nombre: 'WISE & CO', documento: 'PA-1' }, { nombre: 'ACME', documento: '' }] }), { type: 'array', cellFormula: true, cellStyles: true });
+
   it('the template the app hands out imports column for column', () => {
-    const wb = construirPlanillaBase();
-    expect(wb.SheetNames).toEqual(['RENGLONES', 'EXPEDIENTE']);
+    const wb = abrirPlanilla();
+    expect(wb.SheetNames).toEqual(['RENGLONES', 'EXPEDIENTE', 'RECURSOS']);
     // The original hides EspecificacionProducto and ProductoTemporal.
-    expect(wb.Sheets.RENGLONES['!cols']?.filter((c) => c.hidden).length).toBe(2);
+    expect(wb.Sheets.RENGLONES['!cols']?.filter((c) => c?.hidden).length).toBe(2);
     XLSX.utils.sheet_add_aoa(wb.Sheets.RENGLONES, [[
       'WH26070084A', '8703.23.91', 'P-1', 'IC04-002', 2024, 28500, 1, 1, 2100, 'SUV 4X4', 'NO', 'SI', 'CO-77', 'ESTADOS UNIDOS', 'NO', 0, 0, 'SN-9',
       'Jeep', '1C4RJFAG5FC123456', 'NEGRO', 'V6', 3600, 'JEEP GRAND CHEROKEE', 28500, 'F-100', 'WISE GLOBAL',
@@ -130,6 +133,8 @@ describe('planilla base', () => {
     XLSX.utils.sheet_add_aoa(wb.Sheets.EXPEDIENTE, [['BRAVO S A'], ['724'], ['10030'], [800], [50], [10], [2500]], { origin: 'B2' });
     const parsed = parseWorkbook(new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer));
     expect(parsed.hojasFaltantes).toEqual([]);
+    // RECURSOS is the template's own: nothing to warn about.
+    expect(parsed.hojasIgnoradas).toEqual([]);
     expect(parsed.unmappedHeaders).toEqual([]);
 
     const [e] = rowsToExpedientes(parsed.rows, { cabecera: parsed.cabecera, clientes: [BRAVO], tasaCambio: 60.92 });
@@ -151,7 +156,61 @@ describe('planilla base', () => {
   });
 });
 
+describe('planilla base: valores iniciales y RECURSOS', () => {
+  const RECURSOS = { clientes: [BRAVO], suplidores: [{ nombre: 'WISE & CO', documento: 'PA-1' }, { nombre: 'ACME', documento: '' }] };
+  const libro = XLSX.read(construirPlanillaBase(RECURSOS), { type: 'array', cellFormula: true });
+
+  it('la fila 2 trae FALSE, FALSE, 0 y la fórmula del unitario', () => {
+    const { RENGLONES } = libro.Sheets;
+    const celda = (titulo: string) => RENGLONES[XLSX.utils.encode_cell({ r: 1, c: COLUMNAS_RENGLONES.findIndex((c) => c.titulo === titulo) })];
+    expect(celda('CertificadoOrigen')).toMatchObject({ t: 'b', v: false });
+    expect(celda('Organico')).toMatchObject({ t: 'b', v: false });
+    expect(celda('GradoAlcohol')).toMatchObject({ t: 'n', v: 0 });
+    expect(celda('UNITARIO').f).toBe('IFERROR(Renglones[[#This Row],[FOB]]/Renglones[[#This Row],[CANTIDAD]],"")');
+  });
+
+  it('una fila que solo tiene los valores iniciales no es un renglón', () => {
+    expect(parseWorkbook(construirPlanillaBase(RECURSOS)).rows).toEqual([]);
+    const buf = workbook({ RENGLONES: [['Partida', 'CertificadoOrigen', 'Organico', 'GradoAlcohol', 'UNITARIO'], ['', false, false, 0, ''], ['4818.30.00', false, false, 0, 2.5], ['', true, 'FALSO', 0, 0]] });
+    expect(parseWorkbook(buf).rows.map((r) => r.rowNumber)).toEqual([3]);
+  });
+
+  it('RECURSOS lista suplidores, clientes y administraciones en orden, con su documento', () => {
+    const filas = XLSX.utils.sheet_to_json<string[]>(libro.Sheets.RECURSOS, { header: 1 });
+    expect(filas[0]).toEqual(['SUPLIDOR', 'DOCUMENTO SUPLIDOR', undefined, 'CLIENTE', 'DOCUMENTO CLIENTE', undefined, 'ADMINISTRACION', 'CODIGO']);
+    expect(filas[1].slice(0, 5)).toEqual(['ACME', '', undefined, 'BRAVO S A', '101-00001-1']);
+    expect(filas[2].slice(0, 2)).toEqual(['WISE & CO', 'PA-1']);
+    // Every administración of the catalog, and picking one from the list imports it with its code.
+    const nombres = filas.slice(1).map((f) => f[6]).filter(Boolean);
+    expect(nombres).toHaveLength(ADMINISTRACIONES.length);
+    for (const nombre of nombres) {
+      const [e] = importar(workbook({ RENGLONES: [['DOC. EMBARQUE', 'Partida'], ['B', '1']], EXPEDIENTE: [['CAMPO', 'VALOR'], ['ADMINISTRACION', nombre], ['IMPORTADOR', 'BRAVO S A']] }), { clientes: [BRAVO] });
+      expect(e.declaracion.administracionNombre).toBe(nombre);
+      expect(e.importador.codigo).toBe('101-00001-1');
+    }
+  });
+});
+
 describe('rowsToExpedientes', () => {
+  it('el tipo elegido vale para la hoja que no trae uno', () => {
+    const buf = workbook({ RENGLONES: [['DOC. EMBARQUE', 'Partida'], ['BL-1', '1']] });
+    expect(importar(buf)[0].tipoExpediente).toBe('importacion');
+    expect(importar(buf, { tipoExpediente: 'preliquidacion' })[0].tipoExpediente).toBe('preliquidacion');
+    expect(importar(workbook({ RENGLONES: [['DOC. EMBARQUE', 'Partida', 'Tipo expediente'], ['BL-1', '1', 'Exportación']] }), { tipoExpediente: 'preliquidacion' })[0].tipoExpediente).toBe('exportacion');
+  });
+
+  it('el mismo BL escrito de dos formas es un solo expediente', () => {
+    const buf = workbook({ RENGLONES: [['DOC. EMBARQUE', 'Partida'], ['WH-2607 84a', '1'], ['WH260784A', '2'], ['WH260784B', '3']] });
+    expect(importar(buf).map((e) => e.partidas.length)).toEqual([2, 1]);
+  });
+
+  it('el cliente con observación propia la lleva en vez de la estándar', () => {
+    const buf = workbook({ RENGLONES: [['DOC. EMBARQUE', 'Partida'], ['BL-1', '1']], EXPEDIENTE: [['CAMPO', 'VALOR'], ['IMPORTADOR', 'BRAVO S A']] });
+    const opciones = { clientes: [BRAVO], observacionSiga: 'ESTANDAR', remarkExcepciones: [{ clienteKey: 'RNC:101000011', nombre: 'BRAVO S A', texto: 'SOLO BRAVO' }] };
+    expect(importar(buf, opciones)[0].declaracion.observacionSiga).toBe('SOLO BRAVO');
+    expect(importar(buf, { ...opciones, clientes: [], remarkExcepciones: [] })[0].declaracion.observacionSiga).toBe('ESTANDAR');
+  });
+
   it('groups renglones by DOC. EMBARQUE and applies the EXPEDIENTE sheet to each', () => {
     const buf = workbook({
       RENGLONES: [

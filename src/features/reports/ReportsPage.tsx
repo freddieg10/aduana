@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert, Box, Button, Chip, MenuItem, Tab, Tabs, TextField, Typography,
+  Alert, Autocomplete, Box, Button, Chip, Tab, Tabs, TextField, Typography,
 } from '@mui/material';
 import { Download } from '../../components/iconos';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
@@ -26,7 +26,19 @@ import {
   reporteClientes, reporteDigitadores, reporteGestores, historialProductos, historialToCsv, paraEstadisticas,
   type FilaCliente, type FilaStaff, type FilaHistorial,
 } from '../../utils/reportes';
-import { downloadTextFile } from '../../utils/xml';
+import { guardarArchivo } from '../../utils/guardarArchivo';
+
+/** A product bought every month is on dozens of expedientes: the latest ones, and the rest on request. */
+const EXPEDIENTES_POR_PRODUCTO = 3;
+
+/** Rows as tall as their chips need, with the other cells centred beside them. */
+const ALTO_LIBRE = {
+  getRowHeight: () => 'auto' as const,
+  sx: {
+    '& .MuiDataGrid-cell': { display: 'flex', alignItems: 'center', py: 1, minHeight: 48, whiteSpace: 'normal', lineHeight: 1.4 },
+    '& .MuiDataGrid-cell--textRight': { justifyContent: 'flex-end' },
+  },
+};
 
 const money = (n: number) => `$${n.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
 
@@ -40,7 +52,12 @@ export default function ReportsPage() {
 
   const [desde, setDesde] = useState('');
   const [hasta, setHasta] = useState('');
-  const [clienteFiltro, setClienteFiltro] = useState('all');
+  /** `entidadKey` of the client chosen, for the clientes report and the product history. */
+  const [clienteFiltro, setClienteFiltro] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  /** Rows of the product history showing all their expedientes. */
+  const [completos, setCompletos] = useState<Set<string>>(new Set());
+  const alternarCompleto = (id: string) => setCompletos((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
 
   /* Only the tabs this role may see. */
   const tabsDisponibles = useMemo(() => ([
@@ -55,11 +72,14 @@ export default function ReportsPage() {
   const activa = tabsDisponibles[Math.min(tab, tabsDisponibles.length - 1)]?.key;
 
   const rango = useMemo(() => ({ desde: desde || undefined, hasta: hasta || undefined }), [desde, hasta]);
-  const clientes = useMemo(() => reporteClientes(expedientes, rango), [expedientes, rango]);
+  const clientes = useMemo(
+    () => reporteClientes(expedientes, rango).filter((c) => !clienteFiltro || c.id === clienteFiltro),
+    [expedientes, rango, clienteFiltro],
+  );
   const digitadores = useMemo(() => reporteDigitadores(expedientes, diasArt52, rango), [expedientes, diasArt52, rango]);
   const gestores = useMemo(() => reporteGestores(expedientes, diasArt52, rango), [expedientes, diasArt52, rango]);
   const historial = useMemo(
-    () => historialProductos(expedientes, clienteFiltro === 'all' ? undefined : clienteFiltro),
+    () => historialProductos(expedientes, clienteFiltro ?? undefined),
     [expedientes, clienteFiltro],
   );
 
@@ -73,19 +93,19 @@ export default function ReportsPage() {
 
   /* ---------------- columns ---------------- */
   const colsClientes: GridColDef<FilaCliente>[] = [
-    { field: 'cliente', headerName: t('expediente.client'), flex: 1.4, minWidth: 190 },
-    { field: 'documento', headerName: t('relacionados.documento'), width: 140 },
-    { field: 'expedientes', headerName: t('reports.expedientes'), width: 110, type: 'number' },
-    { field: 'expedientesPorMes', headerName: t('reports.expedientesMes'), width: 130, type: 'number' },
-    { field: 'contenedores', headerName: t('detail.contenedores'), width: 120, type: 'number' },
-    { field: 'contenedoresPorMes', headerName: t('reports.contenedoresMes'), width: 140, type: 'number' },
-    { field: 'promedioRenglones', headerName: t('reports.promRenglones'), width: 140, type: 'number' },
-    { field: 'promedioContenedores', headerName: t('reports.promContenedores'), width: 150, type: 'number' },
-    { field: 'totalCif', headerName: t('reports.totalAmount'), width: 140, type: 'number', valueFormatter: (v: number) => money(v) },
+    { field: 'cliente', headerName: t('expediente.client'), flex: 1.4, minWidth: 170 },
+    { field: 'documento', headerName: t('relacionados.documento'), width: 116 },
+    { field: 'expedientes', headerName: t('reports.expedientes'), width: 104, type: 'number' },
+    { field: 'expedientesPorMes', headerName: t('reports.expedientesMes'), width: 104, type: 'number' },
+    { field: 'contenedores', headerName: t('detail.contenedores'), width: 112, type: 'number' },
+    { field: 'contenedoresPorMes', headerName: t('reports.contenedoresMes'), width: 112, type: 'number' },
+    { field: 'promedioRenglones', headerName: t('reports.promRenglones'), width: 96, type: 'number' },
+    { field: 'promedioContenedores', headerName: t('reports.promContenedores'), width: 112, type: 'number' },
+    { field: 'totalCif', headerName: t('reports.totalAmount'), width: 104, type: 'number', valueFormatter: (v: number) => money(v) },
     {
       field: 'ultimos5', headerName: t('reports.ultimos5'), flex: 1.6, minWidth: 260, sortable: false,
       renderCell: (p) => (
-        <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', alignItems: 'center', height: '100%' }}>
+        <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', alignItems: 'center' }}>
           {p.row.ultimos5.map((x) => (
             <Chip key={x.id} size="small" variant="outlined" label={x.reference} onClick={() => irAExpediente(x.id)} sx={{ maxWidth: 150 }} />
           ))}
@@ -113,13 +133,18 @@ export default function ReportsPage() {
     {
       field: 'expedientes', headerName: t('reports.expedientes'), flex: 1.4, minWidth: 240, sortable: false,
       renderCell: (p) => (
-        <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', alignItems: 'center', height: '100%' }}>
-          {p.row.expedientes.map((x) => (
+        <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', alignItems: 'center' }}>
+          {(completos.has(p.row.id) ? p.row.expedientes : p.row.expedientes.slice(0, EXPEDIENTES_POR_PRODUCTO)).map((x) => (
             <Chip
-              key={x.id} size="small" variant="outlined" label={`${x.reference} · ${t(`status.${x.status}`)}`}
+              key={x.id} size="small" variant="outlined" label={`${x.reference} · ${t(`status.${x.status}`)}`} title={`${x.reference} · ${t(`status.${x.status}`)}`}
               onClick={() => irAExpediente(x.id)} sx={{ maxWidth: 220 }}
             />
           ))}
+          {p.row.expedientes.length > EXPEDIENTES_POR_PRODUCTO && (
+            <Button size="small" sx={{ py: 0 }} onClick={() => alternarCompleto(p.row.id)}>
+              {completos.has(p.row.id) ? t('reports.verMenos') : t('reports.verMas', { count: p.row.expedientes.length - EXPEDIENTES_POR_PRODUCTO })}
+            </Button>
+          )}
         </Box>
       ),
     },
@@ -149,11 +174,20 @@ export default function ReportsPage() {
 
   if (tabsDisponibles.length === 0) return <Alert severity="warning">{t('reports.sinAcceso')}</Alert>;
 
+  const selectorCliente = (
+    <Autocomplete
+      size="small" options={listaClientes} getOptionLabel={(c) => c.nombre} getOptionKey={(c) => c.key} isOptionEqualToValue={(a, b) => a.key === b.key}
+      value={listaClientes.find((c) => c.key === clienteFiltro) ?? null} onChange={(_, c) => setClienteFiltro(c?.key ?? null)}
+      renderInput={(params) => <TextField {...params} label={t('reports.filterByClient')} placeholder={t('reports.todosLosClientes')} />}
+      sx={{ width: 320, maxWidth: '100%' }}
+    />
+  );
   const rangoFields = (
     <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'flex-end', mb: 3 }}>
       <TextField size="small" type="date" label={t('reports.from')} value={desde} onChange={(e) => setDesde(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
       <TextField size="small" type="date" label={t('reports.to')} value={hasta} onChange={(e) => setHasta(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
       {(desde || hasta) && <Button size="small" onClick={() => { setDesde(''); setHasta(''); }}>{t('common.all')}</Button>}
+      {activa === 'clientes' && selectorCliente}
     </Box>
   );
 
@@ -177,7 +211,7 @@ export default function ReportsPage() {
               <Barras barras={clientes.slice(0, 6).map((c) => ({ etiqueta: c.cliente, valor: c.expedientes }))} />
             </Box>
           </Box>
-          <DataGrid rows={clientes} columns={colsClientes} autoHeight disableRowSelectionOnClick pageSizeOptions={[10, 25]} initialState={{ pagination: { paginationModel: { pageSize: 10 } } }} />
+          <DataGrid {...ALTO_LIBRE} rows={clientes} columns={colsClientes} autoHeight disableRowSelectionOnClick pageSizeOptions={[10, 25]} initialState={{ pagination: { paginationModel: { pageSize: 10 } } }} />
         </Seccion></Panel>
       )}
 
@@ -197,20 +231,23 @@ export default function ReportsPage() {
       {activa === 'productos' && (
         <Panel><Seccion ancha>
           <Box sx={{ display: 'flex', gap: 2, mb: 2, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-            <TextField select size="small" label={t('reports.filterByClient')} value={clienteFiltro} onChange={(e) => setClienteFiltro(e.target.value)} sx={{ minWidth: 260 }}>
-              <MenuItem value="all">{t('common.all')}</MenuItem>
-              {listaClientes.map((c) => <MenuItem key={c.key} value={c.key}>{c.nombre}</MenuItem>)}
-            </TextField>
+            {selectorCliente}
             <Box sx={{ flexGrow: 1 }} />
             <Button
               variant="outlined" startIcon={<Download />}
-              onClick={() => downloadTextFile(historialToCsv(historial), `historial_productos_${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv')}
+              onClick={() => {
+                setError('');
+                // The mark at the start is what makes Excel read the accents right.
+                const csv = new Blob([`\uFEFF${historialToCsv(historial)}`], { type: 'text/csv' });
+                guardarArchivo(csv, `historial_productos_${new Date().toISOString().slice(0, 10)}.csv`).catch(() => setError(t('common.errorGuardar')));
+              }}
             >
               {t('common.exportCsv')}
             </Button>
           </Box>
+          {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
           <Alert severity="info" sx={{ mb: 2 }}>{t('reports.historialNota')}</Alert>
-          <DataGrid rows={historial} columns={colsHistorial} autoHeight disableRowSelectionOnClick pageSizeOptions={[10, 25, 50]} initialState={{ pagination: { paginationModel: { pageSize: 10 } } }} />
+          <DataGrid {...ALTO_LIBRE} rows={historial} columns={colsHistorial} autoHeight disableRowSelectionOnClick pageSizeOptions={[10, 25, 50]} initialState={{ pagination: { paginationModel: { pageSize: 10 } } }} />
         </Seccion></Panel>
       )}
 

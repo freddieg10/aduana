@@ -1,6 +1,7 @@
 import { esTipoContenedor, tipoContenedor } from '../data/contenedores';
 import { findCountryByName } from '../data/countries';
 import { findPuerto } from '../data/puertos';
+import { paisDePuerto } from '../data/puertosExtranjeros';
 import type { TipoDocumento } from '../types';
 import { nombreBase, rncValido } from './documento';
 
@@ -60,6 +61,9 @@ export interface LecturaEmbarque {
   /** Dominican ports only, by their name in the DGA table. */
   puertoDescarga?: string;
   puertoCarga?: string;
+  /** Country of each port, ISO 3166-1 numeric; only when the document leaves no doubt. */
+  paisCarga?: string;
+  paisDescarga?: string;
   pesoBruto?: PesoLeido;
   transportistaNombre?: string;
   /** The shipping line is only named in the vessel's name ("CMA CGM BOLDNESS"), as on a house BL. */
@@ -254,7 +258,7 @@ function transportista(filas: Fila[]): { nombre: string; porBuque: boolean } | u
 
 /**
  * House BLs print "No." alone in a corner, with the title "BILL OF LADING" near it instead of in
- * the label. The whole neighbouring cell is the number, spaces included ("26621491-C 001").
+ * the label. The whole neighbouring cell is the number, spaces included ("20304050-A 001").
  */
 function numeroJuntoAlTitulo(filas: Fila[]): string | undefined {
   const titulos = filas.flat().filter((c) => /^(?:ORIGINAL |COPY )?(?:HOUSE )?BILL OF LADING$/.test(c.texto));
@@ -589,6 +593,8 @@ export function leerEmbarque(fragmentos: FragmentoPdf[]): LecturaEmbarque {
     notificado,
     puertoDescarga: valorDe(filas, PUERTO.descarga, leerPuerto, CASILLA_PUERTO),
     puertoCarga: valorDe(filas, PUERTO.carga, leerPuerto, CASILLA_PUERTO),
+    paisCarga: valorDe(filas, PUERTO.carga, paisDePuerto, CASILLA_PUERTO),
+    paisDescarga: valorDe(filas, PUERTO.descarga, paisDePuerto, CASILLA_PUERTO),
     pesoBruto: leerPesoBruto(filas),
     transportistaNombre: naviera?.nombre,
     transportistaPorBuque: naviera?.porBuque || undefined,

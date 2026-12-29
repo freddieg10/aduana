@@ -27,7 +27,8 @@ function App() {
 
   return (
     <ThemeProvider theme={theme}>
-      <CssBaseline />
+      {/* enableColorScheme: the browser's own pieces (date icons, scrollbars) follow the mode too. */}
+      <CssBaseline enableColorScheme />
       <HashRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />

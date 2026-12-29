@@ -13,7 +13,7 @@ import { COUNTRIES } from '../data/countries';
 import { exigeArticuloRegistrado } from '../data/subpartidasNoTemporales';
 import { emptyPartida, tieneDetalle, withDerived } from '../utils/partida';
 import { parsePartidas, readFileAsArrayBuffer } from '../utils/excel';
-import { descargarPlanillaBase } from '../utils/planilla';
+import { descargarPlanillaBase } from '../utils/descargarPlanilla';
 import PartidaDetailDialog from './PartidaDetailDialog';
 import { cargarPreferencias, guardarPreferencias, moverAntesDe, moverUnPaso, ordenarColumnas, type PreferenciasColumnas } from '../utils/preferenciasColumnas';
 
@@ -241,7 +241,7 @@ export default function RenglonesGrid({ partidas, suplidores, onChange }: Props)
         <Box sx={{ flexGrow: 1 }} />
         <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" hidden onChange={importar} />
         <Button variant="outlined" size="small" startIcon={<Upload />} onClick={() => fileRef.current?.click()}>{t('detail.importRenglonesXlsx')}</Button>
-        <Button size="small" startIcon={<TableView />} onClick={descargarPlanillaBase}>{t('importExport.descargarPlanilla')}</Button>
+        <Button size="small" startIcon={<TableView />} onClick={() => { descargarPlanillaBase().catch(() => setImportError(t('common.errorGuardar'))); }}>{t('importExport.descargarPlanilla')}</Button>
       </Box>
       <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mb: 1 }}>{t('detail.renglonesHint')}</Typography>
       {importError && <Alert severity="error" sx={{ mb: 2 }}>{importError}</Alert>}

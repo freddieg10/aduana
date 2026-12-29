@@ -11,6 +11,8 @@ import type { ExpedienteFormData } from '../../types';
 import { fmtDate } from '../../utils/date';
 import { toFormData } from '../../utils/expedienteDefaults';
 import { validarExpediente } from '../../utils/validacionExpediente';
+import { claveBl, expedienteConBl } from '../../utils/blUnico';
+import CopiarTexto from '../../components/CopiarTexto';
 import ExpedienteForm from '../../components/ExpedienteForm';
 import ObservationsTimeline from '../../components/ObservationsTimeline';
 import HojaRegistroDialog from '../../components/HojaRegistroDialog';
@@ -42,6 +44,7 @@ function ExpedienteDetalle({ id }: { id: string | undefined }) {
   const toggleObservacionPublica = useExpedientesStore((s) => s.toggleObservacionPublica);
 
   const [form, setForm] = useState<ExpedienteFormData | null>(() => (expediente ? toFormData(expediente) : null));
+  const enUso = useExpedientesStore((s) => expedienteConBl(form?.declaracion.docEmbarque ?? '', s.expedientes, id));
   const [saved, setSaved] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [hojaOpen, setHojaOpen] = useState(false);
@@ -56,7 +59,9 @@ function ExpedienteDetalle({ id }: { id: string | undefined }) {
   }
 
   const usuario = currentUser?.name ?? 'Usuario';
-  const errores = validarExpediente(form);
+  /* Two files that shared a BL from before can still be saved; what is not allowed is taking a number in use. */
+  const blCambiado = claveBl(form.declaracion.docEmbarque) !== claveBl(expediente.declaracion.docEmbarque);
+  const errores = validarExpediente(form, { blEnUso: Boolean(enUso) && blCambiado });
 
   const handleSave = () => {
     if (errores.length) return;
@@ -95,7 +100,7 @@ function ExpedienteDetalle({ id }: { id: string | undefined }) {
         <Box sx={{ display: 'flex', columnGap: 5, rowGap: 1.5, flexWrap: 'wrap', mb: 2.25 }}>
           {dato(t('expediente.tipo'), <TipoChip tipo={form.tipoExpediente} />)}
           {dato(t('expediente.client'), form.importador.nombre)}
-          {dato(t('detail.docEmbarque'), form.declaracion.docEmbarque)}
+          {dato(t('detail.docEmbarque'), <CopiarTexto texto={form.declaracion.docEmbarque} />)}
           {dato(t('detail.eta'), form.declaracion.etaPendiente ? t('detail.etaPendiente') : fmtDate(form.declaracion.eta))}
           {dato(t('expediente.digitador'), form.digitador)}
           {dato(t('expediente.gestor'), form.gestor)}
@@ -113,7 +118,7 @@ function ExpedienteDetalle({ id }: { id: string | undefined }) {
       )}
       {saved && <Alert severity="success" sx={{ mb: 2 }}>{t('expediente.saveSuccess')}</Alert>}
 
-      <ExpedienteForm value={form} onChange={setForm} />
+      <ExpedienteForm value={form} onChange={setForm} blEnUso={enUso} />
 
       {errores.length > 0 && (
         <Alert severity="warning" sx={{ mt: 2 }}>

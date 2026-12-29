@@ -93,7 +93,8 @@
     "hacerPrivada": "Hide from the client",
     "visibleParaCliente": "Visible to the client in the portal",
     "quitarFiltro": "Clear filter",
-    "volver": "Back to files"
+    "volver": "Back to files",
+    "nuevoDesdeBl": "New File from BL"
   },
   "invoice": {
     "number": "Invoice Number",
@@ -295,7 +296,9 @@
     "titulo": "Cannot save:",
     "docEmbarque": "Shipping document is missing",
     "tipoDespacho": "Select the clearance type",
-    "noDeclaracion": "From Filed onwards the declaration number is required (Additional Info)"
+    "noDeclaracion": "From Filed onwards the declaration number is required (Additional Info)",
+    "blEnUso": "That BL number is already used by another file",
+    "blEnUsoEn": "BL {{bl}} is already in use on file <enlace>{{expediente}}</enlace>."
   },
   "lectorPdf": {
     "boton": "Read PDF",
@@ -315,7 +318,42 @@
     "duda_peso": "The PDF's figure can be read two ways or does not match its total. Confirm it.",
     "duda_noRegistrado": "Not in Relacionados: what the PDF says is used.",
     "duda_otroDocumento": "Relacionados has it under document {{documento}}. Confirm which one is right.",
-    "duda_notificado": "Taken from the notify party, not the consignee. Confirm it is your client."
+    "duda_notificado": "Taken from the notify party, not the consignee. Confirm it is your client.",
+    "ayudaNuevo": "Choose the BL PDF: it reads the number, client, supplier, port of entry, country of departure, gross weight and containers. The file is read in this browser; it is not sent anywhere.",
+    "blRequerido": "The file cannot be created without the BL number.",
+    "blNoEncontrado": "The BL number was not found in the PDF. Type it to continue.",
+    "blVerifique": "Check that this is the right number.",
+    "soloNumero": "No other data was found in this PDF; you can fill it in by hand.",
+    "crear": "Continue",
+    "revisar": "Data taken from the BL. Review it, fill in what is missing and save: the file is created when you save."
+  },
+  "vucePlanilla": {
+    "titulo": "VUCE sheet",
+    "ayuda": "Tick the lines that go in the sheet and generate the Excel file ready to upload to the VUCE site. Each column has its own search; what is ticked stays ticked while filtering.",
+    "generar": "Generate VUCE sheet",
+    "elegidos": "{{n}} of {{total}} chosen",
+    "marcarVisibles_one": "Tick the visible one",
+    "marcarVisibles_other": "Tick the {{count}} visible",
+    "marcarConPermiso_one": "Tick only the one that usually needs a permit",
+    "marcarConPermiso_other": "Tick only the {{count}} that usually need a permit",
+    "quitarFiltros": "Clear filters",
+    "filtrar": "Search in {{columna}}",
+    "sinRenglones": "This file has no lines.",
+    "guardada_one": "Sheet saved with {{count}} product.",
+    "guardada_other": "Sheet saved with {{count}} products.",
+    "incompletos_one": "{{count}} chosen line lacks data VUCE uses; it will be blank in the sheet:",
+    "incompletos_other": "{{count}} chosen lines lack data VUCE uses; it will be blank in the sheet:",
+    "renglon": "Line {{n}}",
+    "yMas_one": "and {{count}} more",
+    "yMas_other": "and {{count}} more",
+    "falta_partida": "8-digit tariff code",
+    "falta_codigoProducto": "product code",
+    "falta_pais": "country of origin",
+    "falta_unidad": "unit",
+    "falta_cantidad": "quantity",
+    "falta_fob": "FOB value",
+    "falta_peso": "weight",
+    "falta_descripcion": "description"
   },
   "status": {
     "registrado": "Registered",
@@ -335,7 +373,7 @@
   "importExport": {
     "title": "Import / Export",
     "importXlsx": "Import from Excel or XML",
-    "importHint": "Upload the base template or a SIGA XML (ImportDUA / ExportDUA). Only two sheets of the template are read: RENGLONES (one row per line item; rows with the same DOC. EMBARQUE form one expediente) and EXPEDIENTE (CAMPO / VALOR, applied to the whole file).",
+    "importHint": "Upload the base sheet or a SIGA XML (ImportDUA / ExportDUA). Two sheets are read: RENGLONES (one row per line; rows with the same DOC. EMBARQUE make one file) and EXPEDIENTE (CAMPO / VALOR, applied to the whole workbook). If the BL already has a file, the lines are added to it. The RECURSOS sheet feeds the lists of suppliers, clients and customs offices: download the sheet again to have them up to date.",
     "exportXml": "Export to XML",
     "uploadFile": "Upload File",
     "descargarPlanilla": "Download base template",
@@ -353,7 +391,6 @@
     "exportSigaXml": "Export DGA SIGA XML",
     "importSuccess": "Import successful",
     "importSuccessCount": "Import successful: {{count}} file(s) created",
-    "exportSigaSuccess": "SIGA XML generated",
     "parseError": "Error processing the file",
     "noRows": "The file contains no data rows",
     "xmlNoReconocido": "The file is not a SIGA declaration XML (ImportDUA or ExportDUA).",
@@ -377,7 +414,23 @@
     "siga_sinRenglones": "it has no line items",
     "siga_partida": "line {{renglon}}: subheading \"{{valor}}\" does not have 8 digits",
     "siga_unidad": "line {{renglon}}: unit \"{{valor}}\" is not a SIGA code",
-    "siga_cantidad": "line {{renglon}}: no quantity"
+    "siga_cantidad": "line {{renglon}}: no quantity",
+    "importSumadosCount_one": "Lines added to {{count}} existing file.",
+    "importSumadosCount_other": "Lines added to {{count}} existing files.",
+    "expedientesASumar": "Existing files that get more lines",
+    "tipoDeExpediente": "File type",
+    "tipoDeExpedienteHint": "Applies to the new files of this sheet.",
+    "sumarExplicacion": "These BLs already have a file. The lines of the sheet are added to it; its general data does not change:",
+    "renglonesASumar_one": "{{count}} line is added to the {{actuales}} it has",
+    "renglonesASumar_other": "{{count}} lines are added to the {{actuales}} it has",
+    "renglonesRepetidos": "BL {{bl}}: {{repetidos}} of {{total}} lines seem to be on the file already. If it is the same sheet, cancel so they are not duplicated.",
+    "xmlNoSeImporta": "This XML will not be imported.",
+    "exportSiga_guardado_one": "XML saved:",
+    "exportSiga_guardado_other": "{{count}} XML files saved:",
+    "exportSiga_descargado_one": "XML in the downloads folder:",
+    "exportSiga_descargado_other": "{{count}} XML files in the downloads folder:",
+    "exportCarpeta": "One XML per file is saved in the folder you choose. The browser does not allow Downloads or Desktop themselves: choose or create a folder inside.",
+    "siga_sinFactura": "it has containers and no invoice: SIGA will ask for the commercial invoice number"
   },
   "relacionados": {
     "title": "Contacts",
@@ -445,18 +498,21 @@
     "tabEstatus": "File status",
     "sinAcceso": "Your user has no access to reporting.",
     "expedientes": "Files",
-    "expedientesMes": "Files/month",
-    "contenedoresMes": "Containers/month",
+    "expedientesMes": "Files / month",
+    "contenedoresMes": "Containers / month",
     "promRenglones": "Avg. line items",
     "promContenedores": "Avg. containers",
     "ultimos5": "Last 5 files",
     "art52": "Art. 52",
     "art52Nota": "Art. 52 surcharge: files that arrived more than {{dias}} days ago and are still not filed. Already-filed ones are not evaluated because the filing date is not recorded.",
     "clientesActivos": "Active clients",
-    "historialNota": "A line item is not duplicated when it reappears on another file: that file is added to the existing row. It only duplicates when the tariff line or the product code changes.",
+    "historialNota": "A product is listed once even if it is on several files, and its row lists them all. It is another row when anything changes: tariff code, product code, reference, description, unit, country or supplier.",
     "porLlegar": "Files yet to arrive",
     "llegadosNoPresentados": "Arrived, not filed",
-    "conRecargo": "With surcharge (Art. 52)"
+    "conRecargo": "With surcharge (Art. 52)",
+    "todosLosClientes": "All clients",
+    "verMas": "and {{count}} more",
+    "verMenos": "Show fewer"
   },
   "notifications": {
     "title": "Notifications",
@@ -487,7 +543,10 @@
     "errorPdf": "The PDF could not be generated.",
     "descargarPdf": "Download PDF",
     "pdfGuardado": "PDF saved.",
-    "errorGuardarPdf": "Could not save. Is the file open in another program?"
+    "buscar": "Search",
+    "copiar": "Copy {{texto}}",
+    "copiado": "Copied",
+    "errorGuardar": "Could not save. Is the file open in another program?"
   },
   "settings": {
     "title": "Settings",
@@ -514,7 +573,13 @@
     "isc_cajetilla10": "Cigarettes, pack of 10",
     "remarkSiga": "Standard SIGA remark",
     "remarkSigaHint": "The text new expedientes and Excel imports carry in the Remark of the SIGA XML. Each expediente keeps its own copy: changing it here does not modify existing expedientes.",
-    "remarkSigaOriginal": "Restore original text"
+    "remarkSigaOriginal": "Restore original text",
+    "excepciones": "Exceptions by client",
+    "excepcionesHint": "The files of these clients carry their own text instead of the standard one.",
+    "agregarExcepcion": "Add exception",
+    "mostrarExcepciones": "Show exceptions",
+    "ocultarExcepciones": "Hide exceptions",
+    "confirmarEliminarExcepcion": "{{cliente}} will go back to the standard remark on new files."
   },
   "preliq": {
     "titulo": "Pre-assessment",

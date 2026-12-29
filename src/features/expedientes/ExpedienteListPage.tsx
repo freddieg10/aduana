@@ -5,7 +5,6 @@ import {
   Box,
   Button,
   IconButton,
-  Link,
   TextField,
   Typography,
   Dialog,
@@ -32,7 +31,7 @@ import { DataGrid, useGridApiRef, type GridColDef, type GridPaginationModel, typ
 import { alpha } from "@mui/material/styles";
 import { useExpedientesStore, computeProgress } from "../../store/expedientesStore";
 import { useAuthStore } from "../../store/authStore";
-import type { Expediente, TipoExpediente } from "../../types";
+import type { Expediente, ExpedienteFormData, TipoExpediente } from "../../types";
 import { fmtDate } from "../../utils/date";
 import { compararPorEta, etaRowClass } from "../../utils/eta";
 import { guardarFilasPorPagina, leerFilasPorPagina, OPCIONES_FILAS_POR_PAGINA } from "../../utils/preferenciasUsuario";
@@ -43,7 +42,14 @@ import EstadoChip from "../../components/EstadoChip";
 import Encabezado from "../../components/Encabezado";
 import { Panel } from "../../components/Panel";
 import Ruta from "../../components/Ruta";
+import CopiarTexto from "../../components/CopiarTexto";
+import LeerPdfDialog from "../../components/LeerPdfDialog";
+import { emptyFormData } from "../../utils/expedienteDefaults";
+import { useSettingsStore } from "../../store/settingsStore";
 import { ESTADOS_POR_NIVEL } from "../../utils/estados";
+
+/** "ADMINISTRACION HAINA ORIENTAL" is long for a column whose title already says it. */
+const administracionCorta = (e: Expediente) => (e.declaracion.administracionNombre || e.declaracion.administracionCodigo).replace(/^ADMINISTRACION\s+/i, "");
 
 export default function ExpedienteListPage() {
   const { t } = useTranslation();
@@ -63,6 +69,7 @@ export default function ExpedienteListPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [tipoFilter, setTipoFilter] = useState("");
   const [staffFilter, setStaffFilter] = useState("");
+  const [adminFilter, setAdminFilter] = useState("");
 
   /* The dashboard links here with a status level: ?nivel=3 */
   const [params, setParams] = useSearchParams();
@@ -71,6 +78,11 @@ export default function ExpedienteListPage() {
   /* Dialogs */
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [typeDialogOpen, setTypeDialogOpen] = useState(false);
+  /* The blank form a BL will fill in, while its dialog is open. */
+  const [desdeBl, setDesdeBl] = useState<ExpedienteFormData | null>(null);
+  const tasaUsd = useSettingsStore((s) => s.tasaUsd);
+  const remarkSiga = useSettingsStore((s) => s.remarkSiga);
+  const enBlanco = (tipo: TipoExpediente) => emptyFormData(tipo, tasaUsd, remarkSiga);
   const [obsRowId, setObsRowId] = useState<string | null>(null);
   const apiRef = useGridApiRef();
 
@@ -87,14 +99,15 @@ export default function ExpedienteListPage() {
   const filtered = useMemo(() => {
     const has = (hay: string, needle: string) => !needle || hay.toLowerCase().includes(needle.toLowerCase());
     return expedientes.filter((e) =>
-      has(e.reference, refFilter) &&
+      (has(e.reference, refFilter) || has(e.declaracion.docEmbarque, refFilter)) &&
+      has(e.declaracion.administracionNombre, adminFilter) &&
       has(e.importador.nombre, clientFilter) &&
       has(t(`status.${e.status}`), statusFilter) &&
       has(t(`expediente.tipo_${e.tipoExpediente}`), tipoFilter) &&
       (has(e.digitador, staffFilter) || has(e.gestor, staffFilter)) &&
       (!estadosNivel || estadosNivel.includes(e.status)),
     );
-  }, [expedientes, refFilter, clientFilter, statusFilter, tipoFilter, staffFilter, estadosNivel, t]);
+  }, [expedientes, refFilter, clientFilter, statusFilter, tipoFilter, staffFilter, adminFilter, estadosNivel, t]);
 
   const getRowClassName = (params: GridRowClassNameParams<Expediente>) => etaRowClass(params.row);
 
@@ -104,6 +117,23 @@ export default function ExpedienteListPage() {
   };
 
   const columns: GridColDef<Expediente>[] = [
+    // First, so that the pencil, the only way into the expediente, never needs scrolling to.
+    {
+      field: "actions",
+      headerName: t("common.actions"),
+      width: 112,
+      sortable: false,
+      filterable: false,
+      headerAlign: "center",
+      align: "center",
+      renderCell: (params) => (
+        <Box sx={{ display: "flex", width: "100%", height: "100%", alignItems: "center", justifyContent: "center" }}>
+          <IconButton size="small" onClick={() => navigate(`/expedientes/${params.row.id}`)} title={t("expediente.edit")}><Edit fontSize="small" /></IconButton>
+          <IconButton size="small" onClick={() => setObsRowId(params.row.id)} title={t("expediente.observations")}><Comment fontSize="small" /></IconButton>
+          <IconButton size="small" onClick={() => setDeleteId(params.row.id)} title={t("expediente.delete")}><Delete fontSize="small" /></IconButton>
+        </Box>
+      ),
+    },
     {
       field: "fechaLlegada",
       headerName: t("expediente.fechaLlegada"),
@@ -117,11 +147,9 @@ export default function ExpedienteListPage() {
     {
       field: "docEmbarque",
       headerName: t("detail.docEmbarque"),
-      width: 160,
-      renderCell: ({ row, formattedValue }) => (
-        <Link component="button" underline="hover" color="inherit" onClick={() => navigate(`/expedientes/${row.id}`)} sx={{ fontSize: "0.875rem" }}>{formattedValue}</Link>
-      ),
-      valueGetter: (_value, row) => row.declaracion?.docEmbarque || "—",
+      width: 196,
+      renderCell: ({ row }) => <CopiarTexto texto={row.declaracion.docEmbarque} />,
+      valueGetter: (_value, row) => row.declaracion.docEmbarque,
     },
     {
       field: "reference",
@@ -141,6 +169,13 @@ export default function ExpedienteListPage() {
       flex: 1.4,
       minWidth: 140,
       valueGetter: (_value, row) => row.importador.nombre,
+    },
+    {
+      field: "administracion",
+      headerName: t("detail.administracionNombre"),
+      width: 156,
+      valueGetter: (_value, row) => administracionCorta(row),
+      valueFormatter: (value: string) => value || "—",
     },
     {
       field: "status",
@@ -168,22 +203,6 @@ export default function ExpedienteListPage() {
       valueFormatter: (value: string) => value || "—",
     },
     {
-      field: "actions",
-      headerName: t("common.actions"),
-      width: 115,
-      sortable: false,
-      filterable: false,
-      headerAlign: "center",
-      align: "center",
-      renderCell: (params) => (
-        <Box sx={{ display: "flex", width: "100%", height: "100%", alignItems: "center", justifyContent: "center" }}>
-          <IconButton size="small" onClick={() => navigate(`/expedientes/${params.row.id}`)} title={t("expediente.edit")}><Edit fontSize="small" /></IconButton>
-          <IconButton size="small" onClick={() => setObsRowId(params.row.id)} title={t("expediente.observations")}><Comment fontSize="small" /></IconButton>
-          <IconButton size="small" onClick={() => setDeleteId(params.row.id)} title={t("expediente.delete")}><Delete fontSize="small" /></IconButton>
-        </Box>
-      ),
-    },
-    {
       field: "createdAt",
       headerName: t("expediente.createdAt"),
       width: 112,
@@ -202,6 +221,7 @@ export default function ExpedienteListPage() {
         acciones={
           <>
             <Button variant="outlined" color="inherit" startIcon={<Download />} onClick={() => apiRef.current?.exportDataAsCsv({ fileName: "expedientes" })}>{t("common.exportCsv")}</Button>
+            <Button variant="outlined" startIcon={<Add />} onClick={() => setDesdeBl(enBlanco("importacion"))}>{t("expediente.nuevoDesdeBl")}</Button>
             <Button variant="contained" startIcon={<Add />} onClick={() => setTypeDialogOpen(true)}>{t("expediente.newExpediente")}</Button>
           </>
         }
@@ -209,9 +229,10 @@ export default function ExpedienteListPage() {
 
       <Panel sx={{ overflow: "hidden" }}>
         {/* Column-level filters */}
-        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr 1fr", md: "repeat(5, minmax(0, 1fr))" }, gap: 1, p: 1.5, borderBottom: 1, borderColor: "divider" }}>
-          {filterField(t("expediente.reference"), refFilter, setRefFilter)}
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr 1fr", md: "repeat(6, minmax(0, 1fr))" }, gap: 1, p: 1.5, borderBottom: 1, borderColor: "divider" }}>
+          {filterField(`${t("detail.docEmbarque")} / ${t("expediente.descripcion")}`, refFilter, setRefFilter)}
           {filterField(t("expediente.client"), clientFilter, setClientFilter)}
+          {filterField(t("detail.administracionNombre"), adminFilter, setAdminFilter)}
           {filterField(t("expediente.status"), statusFilter, setStatusFilter)}
           {filterField(t("expediente.tipo"), tipoFilter, setTipoFilter)}
           {filterField(`${t("expediente.digitador")} / ${t("expediente.gestor")}`, staffFilter, setStaffFilter)}
@@ -241,6 +262,13 @@ export default function ExpedienteListPage() {
           }}
         />
       </Panel>
+
+      {desdeBl && (
+        <LeerPdfDialog
+          value={desdeBl} nuevo={{ onTipo: (tipo) => setDesdeBl(enBlanco(tipo)) }} onClose={() => setDesdeBl(null)}
+          onAplicar={(form) => navigate(`/expedientes/new?tipo=${form.tipoExpediente}`, { state: { desdeBl: form } })}
+        />
+      )}
 
       {/* Type selection dialog */}
       <Dialog open={typeDialogOpen} onClose={() => setTypeDialogOpen(false)} maxWidth="xs" fullWidth>

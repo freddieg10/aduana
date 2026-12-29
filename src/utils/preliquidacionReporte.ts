@@ -1,3 +1,4 @@
+import { nombreConBl } from './nombreArchivo';
 import { piesContenedor } from '../data/contenedores';
 import type { EntidadAduanal, ExpedienteFormData } from '../types';
 import { findRegimen, nombreUnidad } from '../data/catalogos';
@@ -72,8 +73,7 @@ const documento = (e: EntidadAduanal, tipoDefault = 'RNC') => {
 
 /** Default file name of the exported PDF: PRELIQUIDACION_ and the BL number (Freddie, 2026-12-23). */
 export function nombrePdfPreliquidacion(f: Pick<ExpedienteFormData, 'declaracion' | 'reference'>): string {
-  const bl = (f.declaracion.docEmbarque.trim() || f.reference.trim()).replace(/[\\/:*?"<>|\s]+/g, '_');
-  return `PRELIQUIDACION${bl ? `_${bl}` : ''}.pdf`;
+  return nombreConBl('PRELIQUIDACION', f, 'pdf');
 }
 
 export function reportePreliquidacion(f: ExpedienteFormData, calculo: Preliquidacion, ahora: Date): ReportePreliquidacion {

@@ -7,7 +7,7 @@ import {
 } from '@mui/material';
 import { Add, Delete, PictureAsPdf } from './iconos';
 import { ExpedienteStatus } from '../types';
-import type { ExpedienteFormData, EntidadAduanal, TipoCarga, Suplidor, Cliente, SuplidorMaestro, TipoDocumento } from '../types';
+import type { Expediente, ExpedienteFormData, EntidadAduanal, TipoCarga, Suplidor, Cliente, SuplidorMaestro, TipoDocumento } from '../types';
 import {
   ACUERDOS, ADMINISTRACIONES, TIPOS_DESPACHO_LABELS, TIPOS_DOCUMENTO,
   findAdministracion, findRegimen, regimenesFor,
@@ -24,6 +24,9 @@ import { conSuplidoresDeRenglones } from '../utils/suplidores';
 import { TIPOS_CONTENEDOR } from '../data/contenedores';
 import PuntoEstado from './PuntoEstado';
 import LeerPdfDialog from './LeerPdfDialog';
+import BlEnUso from './BlEnUso';
+import PlanillaVuce from './PlanillaVuce';
+import { conRemarkDelCliente, remarkDe } from '../utils/remarkSiga';
 import { Panel, Seccion } from './Panel';
 import { requiereNoDeclaracion } from '../utils/estados';
 import PreliquidacionTab from './PreliquidacionTab';
@@ -34,6 +37,8 @@ import { useRelacionadosStore } from '../store/relacionadosStore';
 interface Props {
   value: ExpedienteFormData;
   onChange: (next: ExpedienteFormData) => void;
+  /** Another expediente that already has this BL number. */
+  blEnUso?: Expediente;
 }
 
 const updateAt = <T,>(arr: T[], i: number, patch: Partial<T>): T[] =>
@@ -52,7 +57,7 @@ const withCurrent = (options: string[], current: string) =>
  * The tabbed expediente editor shared by the create and detail pages. Fully controlled:
  * the parent owns the ExpedienteFormData and persists it on save.
  */
-export default function ExpedienteForm({ value, onChange }: Props) {
+export default function ExpedienteForm({ value, onChange, blEnUso }: Props) {
   const { t } = useTranslation();
   const clientes = useRelacionadosStore((s) => s.clientes);
   const suplidoresMaestro = useRelacionadosStore((s) => s.suplidores);
@@ -61,6 +66,8 @@ export default function ExpedienteForm({ value, onChange }: Props) {
   const gestores = useSettingsStore((s) => s.gestores);
   const tasaUsd = useSettingsStore((s) => s.tasaUsd);
   const remarkSiga = useSettingsStore((s) => s.remarkSiga);
+  const remarkExcepciones = useSettingsStore((s) => s.remarkExcepciones);
+  const remarkCliente = remarkDe(value.importador, { remarkSiga, remarkExcepciones });
 
   const [tab, setTab] = useState(0);
   const [leerPdf, setLeerPdf] = useState(false);
@@ -68,8 +75,8 @@ export default function ExpedienteForm({ value, onChange }: Props) {
     value.importador.codigo !== value.consignatario.codigo || value.importador.nombre !== value.consignatario.nombre,
   );
 
-  /* FOB, CIF, the net weight and the ETA derive from other fields: every edit recomputes them. */
-  const patch = (p: Partial<ExpedienteFormData>) => onChange(conDerivados({ ...value, ...p }));
+  /* FOB, CIF, the net weight and the ETA derive from other fields, and the standard remark follows the client: every edit recomputes them. */
+  const patch = (p: Partial<ExpedienteFormData>) => onChange(conRemarkDelCliente(value, conDerivados({ ...value, ...p }), { remarkSiga, remarkExcepciones }));
   const d = value.declaracion;
   const setDecl = (p: Partial<ExpedienteFormData['declaracion']>) => patch({ declaracion: { ...d, ...p } });
 
@@ -155,7 +162,7 @@ export default function ExpedienteForm({ value, onChange }: Props) {
               </TextField>
             </Grid>
             <Grid size={{ xs: 12, sm: 4 }}>
-              <TextField fullWidth required label={t('detail.docEmbarque')} value={d.docEmbarque} onChange={(e) => setDecl({ docEmbarque: e.target.value })} />
+              <TextField fullWidth required label={t('detail.docEmbarque')} value={d.docEmbarque} onChange={(e) => setDecl({ docEmbarque: e.target.value })} error={Boolean(blEnUso)} helperText={blEnUso && <BlEnUso expediente={blEnUso} />} />
             </Grid>
             <Grid size={{ xs: 12, sm: 8 }}>
               <TextField select fullWidth label={t('detail.administracionNombre')} value={d.administracionCodigo} onChange={(e) => handleAdminChange(e.target.value)}>
@@ -206,8 +213,8 @@ export default function ExpedienteForm({ value, onChange }: Props) {
                 value={d.observacionSiga} onChange={(e) => setDecl({ observacionSiga: e.target.value })}
                 helperText={<>
                   {t('detail.observacionSigaHint', { n: d.observacionSiga.length })}
-                  {d.observacionSiga !== remarkSiga && <>{' '}
-                    <Link component="button" type="button" variant="caption" onClick={() => setDecl({ observacionSiga: remarkSiga })}>
+                  {d.observacionSiga !== remarkCliente && <>{' '}
+                    <Link component="button" type="button" variant="caption" onClick={() => setDecl({ observacionSiga: remarkCliente })}>
                       {t('detail.usarRemarkConfiguracion')}
                     </Link>
                   </>}
@@ -631,6 +638,9 @@ export default function ExpedienteForm({ value, onChange }: Props) {
               </Table>
             </TableContainer>
           )}
+        </Seccion>
+        <Seccion ancha titulo={t('vucePlanilla.titulo')} ayuda={t('vucePlanilla.ayuda')}>
+          <PlanillaVuce value={value} />
         </Seccion></Panel>
       )}
 
