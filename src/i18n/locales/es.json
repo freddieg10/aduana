@@ -138,6 +138,7 @@
     "agenteAduanal": "Agente Aduanal",
     "consignatario": "Consignatario",
     "compradorExportacion": "Comprador para Exportación",
+    "suplidor": "Suplidor",
     "suplidores": "Suplidores",
     "codigo": "Código",
     "nombre": "Nombre",
@@ -299,18 +300,22 @@
   "lectorPdf": {
     "boton": "Leer PDF",
     "titulo": "Leer PDF de embarque",
-    "ayuda": "Lee un BL, aviso de llegada o guía aérea y propone los datos de transporte y los contenedores. Revise antes de aplicar. El archivo se lee en este navegador; no se envía a ningún sitio.",
+    "ayuda": "Lee un BL, guía aérea o aviso de llegada y propone el número, el cliente, los contenedores, el suplidor, el puerto, el peso y el transporte. Revise antes de aplicar. El archivo se lee en este navegador; no se envía a ningún sitio.",
     "elegir": "Elegir PDF",
     "campo": "Campo",
     "enPdf": "En el PDF",
     "enExpediente": "En el expediente",
     "aplicar": "Aplicar lo marcado",
-    "fechaAmbigua": "¿Día/mes o mes/día? Confirme la fecha.",
     "otroEmbarque": "El PDF es del BL {{pdf}} y este expediente es del {{actual}}. Verifique que sea el documento correcto.",
     "nada": "No se encontró nada nuevo en este PDF.",
     "sinTexto": "Este PDF es una imagen escaneada, sin texto que leer. Pida el PDF original a la naviera.",
     "error": "No se pudo leer el PDF.",
-    "porBuque": "Tomado del nombre del buque. Confirme el transportista."
+    "duda_fecha": "¿Día/mes o mes/día? Confirme la fecha.",
+    "duda_buque": "Tomado del nombre del buque. Confirme el transportista.",
+    "duda_peso": "La cifra del PDF se puede leer de dos formas o no cuadra con el total. Confírmela.",
+    "duda_noRegistrado": "No está en Relacionados: se usa lo que dice el PDF.",
+    "duda_otroDocumento": "En Relacionados figura con el documento {{documento}}. Confirme cuál es el correcto.",
+    "duda_notificado": "Tomado de la parte a notificar, no del consignatario. Confirme que es su cliente."
   },
   "status": {
     "registrado": "Registrado",

@@ -154,3 +154,97 @@ describe('leerEmbarque', () => {
     await expect(leer([])).rejects.toThrow(PdfSinTexto);
   });
 });
+
+/* The boxes of the five real BLs, with invented companies and numbers. */
+describe('leerEmbarque: partes, puerto y peso', () => {
+  it('COSCO: casillas numeradas, nombre en dos líneas y RNC dentro de la dirección', async () => {
+    const r = await leer([
+      [24, 73, '1. Shipper'], [90, 73, 'Insert Name Address and Phone/Fax'], [24, 82, 'LOTO FOOD AND BEVERAGE COMPANY'], [24, 91, 'LIMITED'], [24, 100, 'ADD: SHOPHOUSE A1, ROAD N8,'],
+      [24, 136, '2. Consignee'], [90, 136, 'Insert Name Address and Phone/Fax'], [24, 149, 'PRUEBA, S.A'], [24, 158, 'ADD: RNC 999-00001-2, AV. UNO'], [24, 167, 'NO.1452, SANTO DOMINGO,'], [24, 176, 'REPUBLICA DOMINICANA, APARTADO'],
+      [24, 202, '3. Notify Party'], [192, 207, 'to the Carrier or his agents for failure to notify)'], [24, 216, 'PROYECTOS INC'], [24, 232, '1810, MIAMI FL. 33130, USA'],
+      [199, 286, '7. Port of Loading'], [199, 296, 'HO CHI MINH,VIETNAM'], [24, 306, '8. Port of Discharge'], [199, 306, 'Place of Delivery'], [24, 315, 'CAUCEDO DISTRITO (***)'], [199, 315, 'CAUCEDO DISTRITO (***)'],
+      [426, 326, 'Gross Weight'], [515, 326, 'Measurement'], [22, 340, 'TCLU4455665 /34200111'], [322, 340, '/FCL/FCL /40HQ/26218.500KGS;50.0000CBM'], [22, 454, 'TOTAL:'], [412, 454, '26218.500KGS'],
+    ]);
+    expect(r).toMatchObject({
+      embarcador: { nombre: 'LOTO FOOD AND BEVERAGE COMPANY LIMITED', documento: '', pais: '' },
+      consignatario: { nombre: 'PRUEBA, S.A', documento: '999000012', tipoDocumento: 'RNC' },
+      notificado: { nombre: 'PROYECTOS INC', documento: '', pais: 'ESTADOS UNIDOS' },
+      puertoDescarga: 'CAUCEDO', pesoBruto: { kg: 26218.5, dudoso: false },
+    });
+    expect(r.puertoCarga).toBeUndefined();
+  });
+
+  it('Maersk: letra chica antes del nombre, y el RNC sólo en la parte a notificar', async () => {
+    const r = await leer([
+      [49, 60, 'Shipper (As principal, where "care of", "c/o", or other variants used.)'], [49, 70, 'AUSTRAL FOODS PVT LTD'], [49, 79, 'SURVEY NO.: 143, PETLAD ROAD,'], [49, 88, 'DIST: ANAND, GUJARAT, INDIA'],
+      [49, 161, 'Consignee (Negotiable only if'], [49, 170, 'As principal, where "care of" used.)'], [49, 180, 'Prueba S.A,'], [49, 190, 'Avenida Uno 1452, Santo Domingo'],
+      [303, 161, 'Notify Party (see clause 22)'], [303, 180, 'Prueba S.A,'], [303, 190, 'Republica Dominicana RNC'], [303, 200, '999000012.'], [303, 210, 'Tel.809-555-1010'],
+      [46, 254, 'Port of Loading'], [168, 254, 'Port of Discharge'], [47, 263, 'Mundra Port'], [168, 263, 'CAUCEDO,DOMINICAN REPUBLIC'],
+      [48, 418, 'NET WEIGHT: 16360.344 KGS'], [46, 478, 'MSKU1234565 ML-IN0000001 40 DRY 9\'6 3003 CARTONS 18618.600 KGS'],
+    ]);
+    expect(r).toMatchObject({
+      embarcador: { nombre: 'AUSTRAL FOODS PVT LTD', pais: 'INDIA' }, consignatario: { nombre: 'PRUEBA S.A', documento: '999000012', tipoDocumento: 'RNC' },
+      puertoDescarga: 'CAUCEDO', pesoBruto: { kg: 18618.6, dudoso: false },
+    });
+  });
+
+  it('BL hijo: "Consigned to order of", documentos al lado de la etiqueta y coma decimal', async () => {
+    const r = await leer([
+      [12, 26, 'Shipper'], [126, 26, 'VAT IT00000000017'], [12, 38, 'FÁBRICA MUÑOZ HOLDING'], [12, 50, 'VIA UNO, 3'], [12, 74, 'ITALIA'],
+      [12, 110, 'Consigned to order of'], [126, 110, 'RNC:99900002-2'], [12, 122, 'MOTORES DE PRUEBA SRL'], [12, 146, 'SANTO DOMINGO'], [12, 158, 'REPUBLICA DOMINICANA'],
+      [12, 194, 'Notify address'], [126, 194, 'RNC:99900002-2'], [12, 206, 'MOTORES DE PRUEBA SRL'], [12, 326, 'Port of discharge'], [144, 326, 'Place of delivery'], [12, 339, 'CAUCEDO'],
+      [390, 351, 'Gross weight (Kgs)'], [484, 351, 'Measurment (Cbm)'], [12, 362, 'CSQU3054383'], [149, 375, '8 PACKAGES'], [428, 375, '1231,700'], [521, 375, '25,000'],
+    ]);
+    expect(r).toMatchObject({
+      embarcador: { nombre: 'FÁBRICA MUÑOZ HOLDING', documento: 'IT00000000017', tipoDocumento: 'TID', pais: 'ITALIA' },
+      consignatario: { nombre: 'MOTORES DE PRUEBA SRL', documento: '999000022', tipoDocumento: 'RNC' }, puertoDescarga: 'CAUCEDO', pesoBruto: { kg: 1231.7, dudoso: false },
+    });
+  });
+
+  it('CMA CGM: el puerto queda a la izquierda de su etiqueta, y la tara no es el peso bruto', async () => {
+    const r = await leer([
+      [5, 20, 'SHIPPER'], [3, 31, 'MIRA PRUEBA SA'], [3, 41, 'POLIGONO UNO SN'], [3, 69, 'SPAIN'], [6, 90, 'CONSIGNEE'], [288, 92, 'EXPORT REFERENCES'], [3, 103, 'PRUEBA SA'], [3, 131, 'DOMINICAN REPUBLIC'], [3, 142, 'TAX ID : 999000012'],
+      [6, 164, 'NOTIFY PARTY, Carrier not to be responsible for failure to notify'], [3, 176, 'PRUEBA SA'], [179, 265, 'PORT OF LOADING'], [325, 265, 'PORT OF DISCHARGE'], [133, 274, 'VALENCIA'], [283, 274, 'CAUCEDO'],
+      [429, 295, 'GROSS WEIGHT'], [515, 295, 'TARE'], [196, 304, "SHIPPER'S LOAD STOW AND COUNT"], [447, 318, 'KGS'], [505, 318, 'KGS'], [3, 327, 'TEMU9012348'], [128, 327, '1X40RH'], [426, 327, '10160.150'], [515, 327, '4580'],
+    ]);
+    expect(r).toMatchObject({
+      embarcador: { nombre: 'MIRA PRUEBA SA', pais: 'ESPAÑA' }, consignatario: { nombre: 'PRUEBA SA', documento: '999000012' },
+      puertoDescarga: 'CAUCEDO', pesoBruto: { kg: 10160.15, dudoso: false },
+    });
+  });
+
+  it('a la orden: de una empresa es ella; del embarcador, de un banco o de nadie, no hay consignatario', async () => {
+    const con = async (...lineas: string[]) => (await leer([[40, 40, 'BILL OF LADING'], [40, 60, 'CONSIGNEE'], ...lineas.map((l, i): [number, number, string] => [40, 72 + i * 11, l]), [40, 150, 'NOTIFY PARTY'], [40, 162, 'PRUEBA SRL']]));
+    expect((await con('TO THE ORDER OF PRUEBA SRL', 'RNC 999000012')).consignatario).toMatchObject({ nombre: 'PRUEBA SRL', documento: '999000012' });
+    expect((await con('TO ORDER OF:', 'PRUEBA SRL')).consignatario).toMatchObject({ nombre: 'PRUEBA SRL' });
+    for (const lineas of [['TO ORDER'], ['TO THE ORDER OF SHIPPER'], ['TO THE ORDER OF', 'BANCO DE PRUEBA'], ['A LA ORDEN DE BANCO DE PRUEBA']]) {
+      const r = await con(...lineas);
+      expect(r.consignatario).toBeUndefined();
+      expect(r.notificado).toMatchObject({ nombre: 'PRUEBA SRL' });
+    }
+  });
+
+  it('en una línea, y sin tomar un teléfono por RNC', async () => {
+    const r = await leer([[40, 40, 'GUIA AEREA No. 001-12345675'], [40, 60, 'Consignatario: Peña Prueba SRL'], [40, 72, 'Tel 809-555-1010'], [40, 100, 'Aeropuerto de destino: Santo Domingo'], [40, 120, 'Peso bruto: 7.5 KG']]);
+    expect(r).toMatchObject({ consignatario: { nombre: 'PEÑA PRUEBA SRL', documento: '' }, puertoDescarga: 'SANTO DOMINGO', pesoBruto: { kg: 7.5, dudoso: false } });
+  });
+
+  it('varios contenedores: suma los pesos, y avisa si no cuadran con el total o se pueden leer de dos formas', async () => {
+    const con = (a: string, b: string, total = '') => leer([
+      [340, 200, 'GROSS WEIGHT'], [40, 214, 'MSKU1234565'], [340, 214, a], [40, 228, 'TCLU4455665'], [340, 228, b], ...(total ? [[40, 260, 'TOTAL'], [340, 260, total]] as [number, number, string][] : []),
+      [40, 300, 'CONTAINERS: MSKU1234565, TCLU4455665'],
+    ]);
+    expect((await con('13185.600 KGS', '980.500 KGS', '14166.100 KGS')).pesoBruto).toEqual({ kg: 14166.1, dudoso: false });
+    expect((await con('13,185.60', '8,120.00')).pesoBruto).toEqual({ kg: 21305.6, dudoso: false });
+    expect((await con('13185.600 KGS', '8120.000 KGS', '22000.000 KGS')).pesoBruto).toEqual({ kg: 21305.6, dudoso: true });
+    expect((await con('13,185 KGS', '8,120 KGS')).pesoBruto).toEqual({ kg: 21305, dudoso: true });
+  });
+
+  it('un puerto extranjero no se toma por uno dominicano, ni se busca más abajo', async () => {
+    const r = await leer([[40, 40, 'PORT OF DISCHARGE'], [40, 52, 'KINGSTON, JAMAICA'], [40, 64, 'CAUCEDO']]);
+    expect(r.puertoDescarga).toBeUndefined();
+    expect((await leer([[40, 40, 'Port of discharge: HAINA TERMINAL']])).puertoDescarga).toBeUndefined();
+    expect((await leer([[40, 40, 'Port of discharge: Rio Haina, Dominican Republic']])).puertoDescarga).toBe('RIO HAINA');
+    expect((await leer([[40, 40, 'Port of discharge: HAINA']])).puertoDescarga).toBe('RIO HAINA');
+  });
+});

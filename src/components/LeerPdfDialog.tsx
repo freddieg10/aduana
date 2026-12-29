@@ -7,6 +7,7 @@ import {
 import { PictureAsPdf } from './iconos';
 import type { ExpedienteFormData } from '../types';
 import { findCountryByCode } from '../data/countries';
+import { useRelacionadosStore } from '../store/relacionadosStore';
 import { fmtDate } from '../utils/date';
 import { readFileAsArrayBuffer } from '../utils/excel';
 import { leerEmbarque, type LecturaEmbarque } from '../utils/lectorEmbarque';
@@ -31,17 +32,20 @@ async function cargarPdfjs() {
 
 /** Label of each field, the same one the form uses. */
 const ETIQUETA: Record<CampoPdf, string> = {
-  docEmbarque: 'detail.docEmbarque', eta: 'detail.eta', fechaLlegadaReal: 'detail.fechaLlegadaReal', transportistaNombre: 'detail.transportistaNombre',
+  docEmbarque: 'detail.docEmbarque', importador: 'detail.importador', suplidor: 'detail.suplidor', puertoEntrada: 'detail.puertoEntrada',
+  pesoBrutoKg: 'detail.pesoBrutoKg', eta: 'detail.eta', fechaLlegadaReal: 'detail.fechaLlegadaReal', transportistaNombre: 'detail.transportistaNombre',
   transporteNacionalidad: 'detail.transporteNacionalidad', medioTransporte: 'detail.medioTransporte', noViaje: 'detail.noViaje',
   manifiestoNo: 'detail.manifiestoNo', cargoControlNo: 'detail.cargoControlNo',
 };
 
 /**
- * Reads a BL or arrival notice and shows what it found beside what the expediente has. Nothing is
+ * Reads a BL or another shipping document and shows what it found beside what the expediente has. Nothing is
  * written until the user presses Aplicar, and the PDF is read in the browser, not uploaded.
  */
 export default function LeerPdfDialog({ value, onAplicar, onClose }: Props) {
   const { t } = useTranslation();
+  const clientes = useRelacionadosStore((s) => s.clientes);
+  const suplidores = useRelacionadosStore((s) => s.suplidores);
   const fileRef = useRef<HTMLInputElement>(null);
   const [archivo, setArchivo] = useState('');
   const [leyendo, setLeyendo] = useState(false);
@@ -49,7 +53,7 @@ export default function LeerPdfDialog({ value, onAplicar, onClose }: Props) {
   const [lectura, setLectura] = useState<LecturaEmbarque | null>(null);
   const [quitados, setQuitados] = useState<Set<string>>(new Set());
 
-  const campos = lectura ? proponerCampos(value, lectura) : [];
+  const campos = lectura ? proponerCampos(value, lectura, { clientes, suplidores }) : [];
   const contenedores = lectura ? proponerContenedores(value, lectura) : [];
   const hay = campos.length + contenedores.length > 0;
   const camposElegidos = campos.filter((p) => !quitados.has(p.campo));
@@ -67,7 +71,12 @@ export default function LeerPdfDialog({ value, onAplicar, onClose }: Props) {
     try {
       const [pdfjs, data] = await Promise.all([cargarPdfjs(), readFileAsArrayBuffer(file)]);
       const leida = leerEmbarque(await extraerTexto(pdfjs, new Uint8Array(data)));
-      setQuitados(new Set(proponerCampos(value, leida).filter((p) => !p.marcada).map((p) => p.campo)));
+      // A document about another shipment starts with nothing ticked, containers included.
+      const otro = esOtroEmbarque(value, leida);
+      setQuitados(new Set([
+        ...proponerCampos(value, leida, { clientes, suplidores }).filter((p) => otro || !p.marcada).map((p) => p.campo),
+        ...(otro ? leida.contenedores.map((c) => c.numero) : []),
+      ]));
       setLectura(leida);
     } catch (err) {
       setError(t(err instanceof PdfSinTexto ? 'lectorPdf.sinTexto' : 'lectorPdf.error'));
@@ -79,6 +88,7 @@ export default function LeerPdfDialog({ value, onAplicar, onClose }: Props) {
   const mostrar = (p: Propuesta, v: string) => {
     if (!v) return '—';
     if (p.campo === 'eta' || p.campo === 'fechaLlegadaReal') return fmtDate(v);
+    if (p.campo === 'pesoBrutoKg') return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
     return p.campo === 'transporteNacionalidad' ? findCountryByCode(v)?.nombre ?? v : v;
   };
 
@@ -116,7 +126,11 @@ export default function LeerPdfDialog({ value, onAplicar, onClose }: Props) {
                   <TableCell>{t(ETIQUETA[p.campo])}</TableCell>
                   <TableCell sx={{ fontWeight: 600 }}>
                     {mostrar(p, p.nuevo)}
-                    {p.duda && <Typography variant="caption" color="warning" sx={{ display: 'block' }}>{t(p.duda === 'fecha' ? 'lectorPdf.fechaAmbigua' : 'lectorPdf.porBuque')}</Typography>}
+                    {p.duda && (
+                      <Typography variant="caption" color={p.marcada ? 'textSecondary' : 'warning'} sx={{ display: 'block' }}>
+                        {t(`lectorPdf.duda_${p.duda}`, { documento: p.documentoRegistrado })}
+                      </Typography>
+                    )}
                   </TableCell>
                   <TableCell>{mostrar(p, p.actual)}</TableCell>
                 </TableRow>

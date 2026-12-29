@@ -138,6 +138,7 @@
     "agenteAduanal": "Customs Broker",
     "consignatario": "Consignee",
     "compradorExportacion": "Export Buyer",
+    "suplidor": "Supplier",
     "suplidores": "Suppliers",
     "codigo": "Code",
     "nombre": "Name",
@@ -299,18 +300,22 @@
   "lectorPdf": {
     "boton": "Read PDF",
     "titulo": "Read shipping PDF",
-    "ayuda": "Reads a BL, arrival notice or air waybill and proposes the transport data and containers. Review before applying. The file is read in this browser; it is not sent anywhere.",
+    "ayuda": "Reads a BL, air waybill or arrival notice and proposes the number, the client, the containers, the supplier, the port, the weight and the transport. Review before applying. The file is read in this browser; it is not sent anywhere.",
     "elegir": "Choose PDF",
     "campo": "Field",
     "enPdf": "In the PDF",
     "enExpediente": "In the expediente",
     "aplicar": "Apply selected",
-    "fechaAmbigua": "Day/month or month/day? Confirm the date.",
     "otroEmbarque": "The PDF is for BL {{pdf}} and this expediente is for {{actual}}. Check that it is the right document.",
     "nada": "Nothing new was found in this PDF.",
     "sinTexto": "This PDF is a scanned image with no text to read. Ask the carrier for the original PDF.",
     "error": "The PDF could not be read.",
-    "porBuque": "Taken from the vessel's name. Confirm the carrier."
+    "duda_fecha": "Day/month or month/day? Confirm the date.",
+    "duda_buque": "Taken from the vessel's name. Confirm the carrier.",
+    "duda_peso": "The PDF's figure can be read two ways or does not match its total. Confirm it.",
+    "duda_noRegistrado": "Not in Relacionados: what the PDF says is used.",
+    "duda_otroDocumento": "Relacionados has it under document {{documento}}. Confirm which one is right.",
+    "duda_notificado": "Taken from the notify party, not the consignee. Confirm it is your client."
   },
   "status": {
     "registrado": "Registered",

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeDocumento, clienteKey, entidadKey, sigaPartyCode, clienteToEntidad } from './documento';
+import { normalizeDocumento, clienteKey, entidadKey, sigaPartyCode, clienteToEntidad, nombreBase, rncValido } from './documento';
 import type { Cliente } from '../types';
 
 const cliente = (over: Partial<Cliente> = {}): Cliente => ({
@@ -57,4 +57,18 @@ describe('clienteToEntidad', () => {
     expect(clienteToEntidad(cliente({ tipoDocumento: 'TID', documento: 'DE1', pais: '276' })))
       .toEqual({ codigo: 'DE1', nombre: 'BRAVO S A', tipoDocumento: 'TID', paisDocumento: '276' });
   });
+});
+
+describe('rncValido', () => {
+  it('el último dígito comprueba los demás', () => {
+    for (const n of ['999000012', '9-99-00001-2', '99900002-2', '999000039']) expect(rncValido(n)).toBe(true);
+    for (const n of ['101-00001-1', '999000013', '99900001', '00100000019', '']) expect(rncValido(n)).toBe(false);
+  });
+});
+
+describe('nombreBase', () => {
+  it.each([
+    ['Bravo, S.A.', 'BRAVO'], ['BRAVO S A', 'BRAVO'], ['Bravo S.A,', 'BRAVO'], ['Cañas & Peña, S.R.L.', 'CANAS PENA'], ['ACME FOODS PVT. LTD.', 'ACME FOODS'],
+    ['ACME COMPANY LIMITED', 'ACME'], ['CASA', 'CASA'], ['S.A.', 'SA'], ['', ''],
+  ])('%s', (nombre, base) => expect(nombreBase(nombre)).toBe(base));
 });

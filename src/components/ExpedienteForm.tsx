@@ -130,7 +130,7 @@ export default function ExpedienteForm({ value, onChange }: Props) {
             {/* TAB 0 — DECLARACIÓN (declaración + partes) */}
       {tab === 0 && (
         <Panel>
-        <Seccion titulo={t('detail.declaracion')}>
+        <Seccion titulo={t('detail.declaracion')} acciones={botonPdf}>
           <Grid container spacing={2}>
             <Grid size={{ xs: 12, sm: 4 }}>
               <TextField

@@ -259,11 +259,18 @@ files already presented (§4b). Not wired in: it needs Freddie to confirm the tw
   in italics. In the DUA SIGA accepted, the lines add up to the net weight while NetWeight is 0.
 - [x] **PRELIQUIDACION_<BL>.pdf** as the default name.
 - [x] **Estados con niveles** (§3) and **status change from the list**.
-- [x] **Leer PDF** (first version): fills Info. Adicional and Contenedores from a BL, arrival notice or air
-  waybill, for review before applying. Runs in the browser; nothing is uploaded. Text PDFs only.
+- [x] **Leer PDF**: proposes what a BL, air waybill or arrival notice says, for review before applying. Runs
+  in the browser; nothing is uploaded. Text PDFs only. What the brokerage needs from a BL is **the number,
+  the containers and the client** (Samuel, 2026-12-23); port of entry, gross weight, supplier and transport
+  come along. The button is on Declaración, Docs & Contenedores and Info. Adicional.
+  - *Client* = consignee ("to the order of" a company included), or the notify party when that one is the
+    registered client or the box says "to order" / a bank. For an exportación, the shipper. Matched by RNC,
+    then by name. Not registered: filled as printed, with a note. Same name under another valid RNC: unticked.
+  - *Gross weight* = the sum of the containers' weights; unticked when "12,345" could be read two ways or the
+    sum does not match the document's total. Net weight and tare are never taken for it.
   Checked against five real BLs from Samuel (COSCO, Maersk ×2, CMA CGM, GAVA house BL): every
-  container, type, seal, BL and voyage they print is read. BLs carry no ETA; arrival notices do, and
-  none has been tried yet. On a house BL the shipping line may only appear in the vessel's name: it is
+  container, type, seal, BL and voyage they print is read. **The ETA is typed by hand**: BLs carry
+  none, clients seldom send arrival notices, and the brokerage tracks shipments itself because it changes. On a house BL the shipping line may only appear in the vessel's name: it is
   proposed unticked.
 - [x] **Suplidor por renglón**: planilla column SUPLIDOR (last, not in the original file) and a field in the
   eye dialog. The historial uses it, falls back to the first supplier, and lists every supplier of a

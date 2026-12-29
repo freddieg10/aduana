@@ -40,3 +40,20 @@ export const clienteToEntidad = (c: Cliente): EntidadAduanal => ({
   tipoDocumento: c.tipoDocumento,
   paisDocumento: c.pais,
 });
+
+/** The last digit of an RNC checks the other eight, so a misread or invented number does not pass. */
+export function rncValido(documento: string): boolean {
+  const n = normalizeDocumento(documento);
+  if (!/^\d{9}$/.test(n)) return false;
+  const resto = [7, 9, 8, 6, 5, 4, 3, 2].reduce((s, peso, i) => s + peso * Number(n[i]), 0) % 11;
+  return Number(n[8]) === (resto === 0 ? 2 : resto === 1 ? 1 : 11 - resto);
+}
+
+const FORMA_SOCIAL = / (?:S ?A(?: ?S)?|S ?R ?L|S ?L|E ?I ?R ?L|C ?POR ?A|INC|LLC|LTDA?|LIMITED|PVT|PRIVATE|CORP|CORPORATION|CO|COMPANY|GMBH|B ?V|S ?P ?A)$/;
+
+/** A company's name to compare by: "Bravo, S.A." and "BRAVO SA" are both "BRAVO". */
+export function nombreBase(nombre: string): string {
+  let s = nombre.normalize('NFD').replace(/[\u0300-\u036f.'’]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+  while (FORMA_SOCIAL.test(s)) s = s.replace(FORMA_SOCIAL, '');
+  return s;
+}
